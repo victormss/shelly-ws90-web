@@ -19,6 +19,10 @@ from app.services.records import (
     compute_period_keys,
     rows_to_record_dict,
 )
+from app.services.weather_queries import (
+    fetch_current_weather,
+    fetch_period_records,
+)
 
 router = APIRouter(prefix="/api/weather", tags=["weather"])
 
@@ -33,33 +37,7 @@ async def get_current_weather(
     db: AsyncSession = Depends(get_db),
 ) -> WeatherResponse | None:
     """Return the latest weather data point."""
-    result = await db.execute(
-        text("""
-            SELECT time, temperature, humidity, pressure,
-                   wind_speed, wind_direction, wind_gust,
-                   rain, uv_index, illuminance
-            FROM weather_data
-            ORDER BY time DESC
-            LIMIT 1
-        """)
-    )
-    row = result.fetchone()
-
-    if row is None:
-        return None
-
-    return WeatherResponse(
-        time=row.time,
-        temperature=row.temperature,
-        humidity=row.humidity,
-        pressure=row.pressure,
-        wind_speed=row.wind_speed,
-        wind_direction=row.wind_direction,
-        wind_gust=row.wind_gust,
-        rain=row.rain,
-        uv_index=row.uv_index,
-        illuminance=row.illuminance,
-    )
+    return await fetch_current_weather(db)
 
 
 @router.get(
@@ -291,32 +269,4 @@ async def get_weather_records(
 ) -> WeatherPeriodRecordsResponse:
     """Return historical records and available keys for a specific period."""
     tz_name = get_settings().tz
-    target_key = key or compute_period_keys(datetime.now(timezone.utc), tz_name)[period]
-
-    records_result = await db.execute(
-        text("""
-            SELECT metric, stat_type, value, recorded_at
-            FROM weather_records
-            WHERE period_type = :period_type AND period_key = :period_key
-        """),
-        {"period_type": period, "period_key": target_key},
-    )
-    keys_result = await db.execute(
-        text("""
-            SELECT period_key
-            FROM weather_records
-            WHERE period_type = :period_type
-            GROUP BY period_key
-            ORDER BY period_key DESC
-            LIMIT 60
-        """),
-        {"period_type": period},
-    )
-
-    available_keys = [row.period_key for row in keys_result.fetchall()]
-    return WeatherPeriodRecordsResponse(
-        period_type=period,
-        period_key=target_key,
-        records=rows_to_record_dict(records_result.fetchall()),
-        available_keys=available_keys,
-    )
+    return await fetch_period_records(db, period, tz_name, key=key)

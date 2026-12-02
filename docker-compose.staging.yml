@@ -10,6 +10,11 @@ services:
       - TZ=Europe/Madrid
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-https://meteotest.victorsantos.com.es}
       - DEBUG=true
+      # Bot de Telegram (opcional)
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET:-}
+      - TELEGRAM_WEBHOOK_URL=${TELEGRAM_WEBHOOK_URL:-}
+      - TELEGRAM_ALLOWED_CHAT_IDS=${TELEGRAM_ALLOWED_CHAT_IDS:-}
     depends_on:
       timescaledb-staging:
         condition: service_healthy

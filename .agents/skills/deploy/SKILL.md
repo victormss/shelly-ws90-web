@@ -68,12 +68,29 @@ ssh MeteoTest "cd /opt/weather-station && docker compose -f docker-compose.stagi
 
 En producción, nginx monta `MeteoProd:/home/ubuntu/nginx/conf.d/` (generado desde `default.ssl.conf.template`) y `MeteoProd:/home/ubuntu/nginx/snippets/`. Revisa el contenido en el servidor antes de sobrescribirlo. Tampoco sobrescribas `/home/ubuntu/docker-compose.yml` en `MeteoProd` directamente con el del repo sin conservar sus servicios adicionales (`watchtower`, `cloudflare-meteo`).
 
-Cambios en `db/init.sql`: **no** basta con copiarlo, porque solo se ejecuta con el volumen vacío. Usa la migración de la skill `add-sensor-field`. En `MeteoProd`, como `watchtower` puede actualizar `:latest` automáticamente tras un merge a `main`, aplica las migraciones compatibles hacia atrás **antes** del merge a `main` (o pausa `watchtower` temporalmente).
+Cambios en `db/init.sql`: **no** basta con copiarlo, porque solo se ejecuta con el volumen vacío. Aplica la migración correspondiente en `db/migrations/` (por ejemplo `20261202_add_telegram_bot.sql` o las descritas en la skill `add-sensor-field`). En `MeteoProd`, como `watchtower` puede actualizar `:latest` automáticamente tras un merge a `main`, aplica las migraciones compatibles hacia atrás **antes** del merge a `main` (o pausa `watchtower` temporalmente).
+
+### Bot de Telegram (variables `.env` opcionales)
+
+El bot corre dentro de `weather-api` sin contenedores extra y se activa si `TELEGRAM_BOT_TOKEN` está definido en el `.env` del servidor (si queda vacío, el bot permanece desactivado):
+
+- `TELEGRAM_BOT_TOKEN`: token del bot (BotFather).
+- `TELEGRAM_WEBHOOK_SECRET`: secreto aleatorio para validar la cabecera `X-Telegram-Bot-Api-Secret-Token` en `POST /api/telegram/webhook`.
+- `TELEGRAM_WEBHOOK_URL`: URL pública del webhook (ej. `https://meteotest.victorsantos.com.es/api/telegram/webhook` en staging o `https://meteo.victorsantos.com.es/api/telegram/webhook` en prod).
+- `TELEGRAM_ALLOWED_CHAT_IDS`: lista opcional de `chat_id` separados por coma (vacío = cualquier chat puede interactuar).
+
+Al arrancar, `weather-api` registra automáticamente los comandos (`setMyCommands`) y, si `TELEGRAM_WEBHOOK_URL` y `TELEGRAM_WEBHOOK_SECRET` están informados, registra el webhook (`setWebhook`).
 
 ### 4. Verificación (obligatoria)
 
 - El script ya comprueba `/api/health`. Además:
   `Invoke-RestMethod https://<dominio>/api/weather/current` debe devolver datos recientes (menos de 10 min si Home Assistant está enviando).
+- Si el bot de Telegram está habilitado, verifica el registro del webhook sin exponer el token:
+  1. Revisa los logs de arranque buscando que no aparezca `Telegram startup registration skipped`:
+     `ssh MeteoTest "cd /opt/weather-station && docker compose -f docker-compose.staging.yml logs --tail 50 weather-api"` (en prod: `ssh MeteoProd "cd /home/ubuntu && docker compose logs --tail 50 weather-api"`).
+  2. Consulta `getWebhookInfo` leyendo el token desde la variable de entorno dentro del contenedor (nunca lo pases por CLI ni lo imprimas):
+     `ssh MeteoTest 'docker exec weather-api-staging python -c "import os, httpx; t=os.environ.get(\"TELEGRAM_BOT_TOKEN\",\"\").strip(); print(httpx.get(f\"https://api.telegram.org/bot{t}/getWebhookInfo\").json()) if t else print(\"Telegram desactivado\")"'`
+     (en prod usa el contenedor `weather-api` sobre `MeteoProd`; comprueba que `url` coincide con `TELEGRAM_WEBHOOK_URL` y `last_error_message` no aparece).
 - Si algo falla: [references/troubleshooting.md](references/troubleshooting.md).
 
 ## Rollback

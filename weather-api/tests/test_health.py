@@ -119,3 +119,43 @@ def test_weather_data_model_tablename():
     """WeatherData model maps to correct table."""
     from app.models import WeatherData
     assert WeatherData.__tablename__ == "weather_data"
+
+
+@pytest.mark.parametrize("bad_val", [float("nan"), float("inf"), float("-inf")])
+def test_weather_ingest_schema_rejects_non_finite(bad_val: float):
+    """WeatherIngest rejects NaN and Infinity float values."""
+    from app.schemas import WeatherIngest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        WeatherIngest(temperature=bad_val)
+
+    with pytest.raises(ValidationError):
+        WeatherIngest(rain=bad_val)
+
+
+@pytest.mark.parametrize("raw_json", ['{"temperature": NaN}', '{"rain": Infinity}', '{"rain": -Infinity}'])
+def test_weather_ingest_schema_rejects_non_finite_json(raw_json: str):
+    """WeatherIngest rejects NaN and Infinity tokens in raw JSON payloads."""
+    from app.schemas import WeatherIngest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        WeatherIngest.model_validate_json(raw_json)
+
+
+def test_settings_validates_telegram_allowed_chat_ids():
+    """Settings parses valid chat IDs and rejects non-integers/bools at startup."""
+    from app.config import Settings
+    from pydantic import ValidationError
+
+    assert Settings(telegram_allowed_chat_ids="").allowed_telegram_chat_ids == set()
+    assert Settings(telegram_allowed_chat_ids="1001, 2002, -100123").allowed_telegram_chat_ids == {
+        1001,
+        2002,
+        -100123,
+    }
+
+    for invalid in ("abc", "1001,true", "1_000", "12.5", "١٢٣", True):
+        with pytest.raises(ValidationError):
+            Settings(telegram_allowed_chat_ids=invalid)
