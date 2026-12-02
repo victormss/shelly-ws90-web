@@ -256,3 +256,32 @@ async def test_telegram_client_redacts_url_encoded_token():
         assert "[REDACTED]" in err_text
     finally:
         await http_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_get_me_returns_bot_profile():
+    """get_me posts an empty JSON object to /getMe and returns the bot profile dict."""
+    captured: list[tuple[str, dict]] = []
+    expected_response = {
+        "ok": True,
+        "result": {
+            "id": 987654321,
+            "is_bot": True,
+            "first_name": "Estacion Meteo",
+            "username": "meteo_ws90_bot",
+        },
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append((str(request.url), json.loads(request.content.decode("utf-8"))))
+        return httpx.Response(200, json=expected_response)
+
+    client, http_client = _make_client(handler)
+    try:
+        profile = await client.get_me()
+    finally:
+        await http_client.aclose()
+
+    assert captured == [(f"https://api.telegram.org/bot{TEST_TOKEN}/getMe", {})]
+    assert profile == expected_response
+    assert profile["result"]["username"] == "meteo_ws90_bot"

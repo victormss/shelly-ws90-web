@@ -1,6 +1,7 @@
 """Async Telegram Bot API client with token-safe error handling."""
 
 import logging
+import re
 from typing import Any
 import urllib.parse
 
@@ -14,6 +15,24 @@ UNAVAILABLE_400_PHRASES = (
     "user is deactivated",
     "bot was blocked",
 )
+BOT_USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,64}\Z")
+
+
+def validate_bot_username(username: Any) -> str | None:
+    """Validate that a Telegram bot username matches the expected identifier pattern."""
+    if not isinstance(username, str) or not BOT_USERNAME_RE.match(username):
+        return None
+    return username
+
+
+def extract_bot_username(response: Any) -> str | None:
+    """Extract and validate a bot username from a Telegram getMe API response."""
+    if not isinstance(response, dict):
+        return None
+    result = response.get("result")
+    if not isinstance(result, dict):
+        return None
+    return validate_bot_username(result.get("username"))
 
 
 class TelegramAPIError(Exception):
@@ -169,6 +188,10 @@ class TelegramClient:
     async def set_my_commands(self, commands: list[dict[str, str]]) -> dict[str, Any]:
         """Register the bot's slash command list in Telegram."""
         return await self._post("setMyCommands", {"commands": commands})
+
+    async def get_me(self) -> dict[str, Any]:
+        """Return basic information about the bot from Telegram's getMe endpoint."""
+        return await self._post("getMe", {})
 
     async def close(self) -> None:
         """Close the underlying HTTP client if it is owned by this instance."""

@@ -116,3 +116,11 @@ class WeatherRecordsSummaryResponse(BaseModel):
     monthly: WeatherPeriodRecordsResponse
     yearly: WeatherPeriodRecordsResponse
     all_time: WeatherPeriodRecordsResponse
+
+
+class TelegramInfoResponse(BaseModel):
+    """Public Telegram bot availability and link metadata."""
+
+    enabled: bool
+    username: Optional[str] = None
+    url: Optional[str] = None

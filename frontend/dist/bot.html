@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Guía de uso del bot de Telegram de la estación meteorológica Ecowitt WS90 — Consultas en directo, récords, alertas por umbral y avisos diarios.">
+    <meta name="theme-color" content="#0f172a">
+
+    <title>Bot de Telegram — Estación Meteorológica</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="css/style.css?v=3">
+
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌤️</text></svg>">
+</head>
+<body>
+    <!-- Animated Background -->
+    <div class="bg-gradient" aria-hidden="true"></div>
+    <div class="bg-particles" aria-hidden="true" id="particles"></div>
+
+    <!-- Header -->
+    <header class="header" id="header">
+        <div class="header-content">
+            <div class="header-left">
+                <a href="index.html" class="logo-link">
+                    <div class="logo">
+                        <span class="logo-icon">🌤️</span>
+                        <div class="logo-text">
+                            <h1>Estación Meteorológica</h1>
+                            <p class="subtitle">Ecowitt WS90 — Bot de Telegram</p>
+                        </div>
+                    </div>
+                </a>
+            </div>
+            <nav class="header-nav" aria-label="Navegación principal">
+                <a href="index.html" class="nav-link">📡 Tiempo real</a>
+                <a href="historicos.html" class="nav-link">🏆 Históricos</a>
+                <a href="bot.html" class="nav-link active" aria-current="page">🤖 Bot Telegram</a>
+            </nav>
+            <div class="header-right">
+                <div class="last-update" id="botStatusPill">
+                    <span class="pulse-dot"></span>
+                    <span class="update-text">Comprobando bot...</span>
+                </div>
+                <button class="theme-toggle" id="themeToggle" aria-label="Cambiar tema">
+                    <span class="theme-icon">🌙</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main">
+        <!-- Hero Card -->
+        <section class="card bot-hero" aria-label="Presentación del bot de Telegram">
+            <div class="card-glow"></div>
+            <div class="bot-hero-top">
+                <div class="bot-hero-intro">
+                    <h2 class="bot-hero-title">🤖 Bot de Telegram — Ecowitt WS90</h2>
+                    <p class="bot-hero-desc">
+                        Consulta el tiempo en directo, revisa el resumen del día y los récords históricos,
+                        y configura alertas automáticas por umbral o partes diarios programados directamente
+                        desde Telegram mediante botones interactivos.
+                    </p>
+                </div>
+                <div class="bot-handle-badge" aria-label="Usuario del bot en Telegram">
+                    <span class="bot-handle-label">Usuario</span>
+                    <span class="bot-handle-value" id="botHandleText">@...</span>
+                </div>
+            </div>
+
+            <div class="bot-actions">
+                <a id="botTelegramLink" class="bot-cta-primary is-disabled" href="#" target="_blank" rel="noopener noreferrer" aria-disabled="true">
+                    ✈️ Abrir en Telegram
+                </a>
+                <button id="copyBotHandleBtn" type="button" class="bot-cta-secondary" disabled>
+                    📋 Copiar usuario
+                </button>
+            </div>
+
+            <ol class="bot-steps" aria-label="Cómo empezar en 3 pasos">
+                <li class="bot-step">
+                    <span class="bot-step-num">1</span>
+                    <span class="bot-step-text">Abre el bot en Telegram</span>
+                </li>
+                <li class="bot-step">
+                    <span class="bot-step-num">2</span>
+                    <span class="bot-step-text">Pulsa Iniciar (<code class="cmd-code">/start</code>)</span>
+                </li>
+                <li class="bot-step">
+                    <span class="bot-step-num">3</span>
+                    <span class="bot-step-text">Elige una opción con los botones</span>
+                </li>
+            </ol>
+        </section>
+
+        <!-- Capabilities Grid -->
+        <section class="bot-features-grid" aria-label="Capacidades del bot">
+            <article class="card bot-feature-card">
+                <div class="card-glow"></div>
+                <div class="card-header">
+                    <span class="card-icon">🌤️</span>
+                    <span class="card-label">Consultas al instante</span>
+                </div>
+                <h3 class="bot-feature-title">Tiempo en directo y récords</h3>
+                <p class="bot-feature-text">
+                    Accede al tiempo actual (temperatura, humedad, presión, viento con dirección cardinal y ráfaga,
+                    lluvia, índice UV y luminosidad), al resumen de hoy y a los récords diario, semanal,
+                    mensual, anual e histórico total.
+                </p>
+            </article>
+
+            <article class="card bot-feature-card">
+                <div class="card-glow"></div>
+                <div class="card-header">
+                    <span class="card-icon">🔔</span>
+                    <span class="card-label">Alertas por umbral</span>
+                </div>
+                <h3 class="bot-feature-title">Avisos automáticos al superar límites</h3>
+                <p class="bot-feature-text">
+                    Recibe una notificación automática cuando <strong>temperatura (°C)</strong>,
+                    <strong>velocidad del viento (km/h)</strong> o <strong>humedad (%)</strong> alcanzan un valor
+                    <code class="cmd-code">≥</code> o <code class="cmd-code">≤</code>. Usa valores rápidos o personalizados
+                    (hasta 10 alertas por usuario), pausa o elimina en un toque, con histéresis y cooldown anti-spam.
+                </p>
+            </article>
+
+            <article class="card bot-feature-card">
+                <div class="card-glow"></div>
+                <div class="card-header">
+                    <span class="card-icon">⏰</span>
+                    <span class="card-label">Avisos diarios programados</span>
+                </div>
+                <h3 class="bot-feature-title">Parte automático a tu hora</h3>
+                <p class="bot-feature-text">
+                    Recibe el parte meteorológico automático a la hora <code class="cmd-code">HH:MM</code> que elijas
+                    (<code class="cmd-code">Europe/Madrid</code>) con recurrencia <strong>todos los días</strong>,
+                    <strong>lunes a viernes</strong> o <strong>fines de semana</strong> (hasta 5 avisos por usuario).
+                </p>
+            </article>
+        </section>
+
+        <!-- Interactive Guide + Telegram UI Preview -->
+        <section class="bot-guide-grid" aria-label="Guía paso a paso y vista previa de Telegram">
+            <article class="card bot-guide-card">
+                <div class="card-glow"></div>
+                <div class="card-header">
+                    <span class="card-icon">🧭</span>
+                    <span class="card-label">Ejemplos paso a paso</span>
+                </div>
+
+                <div class="bot-example-block">
+                    <h3 class="bot-example-title">🔔 Cómo crear una alerta — ej. viento ≥ 40 km/h</h3>
+                    <ol class="bot-example-list">
+                        <li>Pulsa <strong>🔔 Mis alertas</strong> (o envía <code class="cmd-code">/alertas</code>) y selecciona <strong>➕ Nueva alerta</strong>.</li>
+                        <li>Elige la métrica <strong>💨 Viento (km/h)</strong> y la condición <strong>Mayor o igual (≥)</strong>.</li>
+                        <li>Toca el valor rápido <strong>40 km/h</strong> (o escribe cualquier umbral personalizado).</li>
+                        <li>¡Listo! Te avisará en cuanto el viento alcance 40 km/h y esperará a que baje por histéresis antes de volver a notificar.</li>
+                    </ol>
+                </div>
+
+                <div class="bot-example-block">
+                    <h3 class="bot-example-title">⏰ Cómo programar un aviso diario — ej. 08:00 L-V</h3>
+                    <ol class="bot-example-list">
+                        <li>Pulsa <strong>⏰ Avisos diarios</strong> (o envía <code class="cmd-code">/avisos</code>) y selecciona <strong>➕ Nuevo aviso</strong>.</li>
+                        <li>Elige la recurrencia <strong>💼 Lunes a viernes</strong>.</li>
+                        <li>Toca la hora rápida <strong>08:00</strong> o escribe una hora personalizada en formato <code class="cmd-code">HH:MM</code>.</li>
+                        <li>Cada mañana laborable a las 08:00 (hora peninsular) recibirás el resumen de la estación.</li>
+                    </ol>
+                </div>
+            </article>
+
+            <article class="card telegram-preview" aria-label="Vista previa del menú del bot en Telegram">
+                <div class="card-glow"></div>
+                <div class="card-header">
+                    <span class="card-icon">💬</span>
+                    <span class="card-label">Vista previa en Telegram</span>
+                </div>
+
+                <div class="tg-chat-frame">
+                    <div class="tg-bubble">
+                        <p class="tg-bubble-title">¡Hola! 👋</p>
+                        <p>
+                            Bienvenido al bot de la estación meteorológica <strong>Ecowitt WS90</strong>.
+                            Aquí puedes consultar el tiempo en directo, los récords históricos y configurar
+                            tus alertas o avisos diarios.
+                        </p>
+                        <p class="tg-bubble-hint">Elige una opción con los botones o usa un comando rápido:</p>
+                    </div>
+
+                    <div class="tg-keyboard" role="group" aria-label="Botones interactivos del bot">
+                        <div class="tg-row">
+                            <span class="tg-btn">🌤️ Tiempo actual</span>
+                            <span class="tg-btn">📊 Resumen de hoy</span>
+                        </div>
+                        <div class="tg-row">
+                            <span class="tg-btn">🏆 Récords</span>
+                        </div>
+                        <div class="tg-row">
+                            <span class="tg-btn">🔔 Mis alertas</span>
+                            <span class="tg-btn">⏰ Avisos diarios</span>
+                        </div>
+                    </div>
+                </div>
+            </article>
+        </section>
+
+        <!-- Commands Reference Table -->
+        <section class="comparison-section" aria-label="Referencia de comandos del bot">
+            <div class="charts-header">
+                <h2 class="section-title">⌨️ Comandos disponibles</h2>
+            </div>
+            <div class="card comparison-card">
+                <div class="comparison-table-wrapper">
+                    <table class="comparison-table bot-commands-table">
+                        <thead>
+                            <tr>
+                                <th>Comando</th>
+                                <th>Descripción</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><code class="cmd-code">/start</code>, <code class="cmd-code">/menu</code></td>
+                                <td>Abre el mensaje de bienvenida y el menú principal de botones</td>
+                            </tr>
+                            <tr>
+                                <td><code class="cmd-code">/tiempo</code></td>
+                                <td>Lectura meteorológica actual de la estación</td>
+                            </tr>
+                            <tr>
+                                <td><code class="cmd-code">/hoy</code> <span class="cmd-alt">(o <code class="cmd-code">/resumen</code>)</span></td>
+                                <td>Resumen actual junto a los extremos y lluvia de hoy</td>
+                            </tr>
+                            <tr>
+                                <td><code class="cmd-code">/records</code></td>
+                                <td>Consulta récords diarios, semanales, mensuales, anuales y totales</td>
+                            </tr>
+                            <tr>
+                                <td><code class="cmd-code">/alertas</code></td>
+                                <td>Gestiona, pausa, elimina o crea alertas por umbral</td>
+                            </tr>
+                            <tr>
+                                <td><code class="cmd-code">/avisos</code> <span class="cmd-alt">(o <code class="cmd-code">/programar</code>)</span></td>
+                                <td>Configura envíos automáticos diarios a una hora fija</td>
+                            </tr>
+                            <tr>
+                                <td><code class="cmd-code">/cancelar</code></td>
+                                <td>Cancela la entrada de un valor u hora personalizada</td>
+                            </tr>
+                            <tr>
+                                <td><code class="cmd-code">/ayuda</code></td>
+                                <td>Muestra la guía rápida de comandos</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="footer-content">
+            <p>Estación Ecowitt WS90 • Bot interactivo de Telegram con alertas y avisos diarios</p>
+            <p class="footer-sub">Zigbee2MQTT → Home Assistant → Cloud</p>
+        </div>
+    </footer>
+
+    <!-- Scripts -->
+    <script src="js/bot.js?v=1"></script>
+</body>
+</html>

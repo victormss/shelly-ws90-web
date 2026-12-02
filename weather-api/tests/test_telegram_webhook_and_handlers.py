@@ -8,9 +8,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-from app.main import _register_telegram_bot, app
+from app.main import _fetch_telegram_bot_username, _register_telegram_bot, app
 from app.models import TelegramAlert
 from app.services.telegram.alerts import MAX_ALERTS_PER_USER
+from app.services.telegram.client import TelegramAPIError
 from app.services.telegram.formatters import _format_value, _format_wind_direction
 from app.services.telegram.handlers import _parse_positive_int, handle_telegram_update
 from app.services.telegram.scheduler import MAX_SCHEDULES_PER_USER
@@ -793,3 +794,148 @@ async def test_register_telegram_bot_uses_autocommit_and_invalidates_on_unlock_f
     conn.execution_options.assert_awaited_once_with(isolation_level="AUTOCOMMIT")
     client.set_my_commands.assert_awaited_once()
     conn.invalidate.assert_awaited_once()
+
+
+# ─── Public Info Endpoint & Startup Bot Username Tests ───
+
+
+@pytest.mark.asyncio
+async def test_telegram_info_when_disabled():
+    """GET /api/telegram/info returns disabled metadata when Telegram is off."""
+    settings = _make_settings(telegram_enabled=False)
+    transport = httpx.ASGITransport(app=app)
+    with patch("app.routers.telegram.get_settings", return_value=settings):
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            resp = await client.get("/api/telegram/info")
+
+    assert resp.status_code == 200
+    assert resp.json() == {"enabled": False, "username": None, "url": None}
+
+
+@pytest.mark.asyncio
+async def test_telegram_info_enabled_with_cached_username():
+    """GET /api/telegram/info returns cached username and t.me link without calling getMe or exposing secrets."""
+    settings = _make_settings(allowed_telegram_chat_ids={1001, 2002})
+    mock_client = AsyncMock()
+    prev_client = getattr(app.state, "telegram_client", None)
+    prev_username = getattr(app.state, "telegram_bot_username", None)
+    app.state.telegram_client = mock_client
+    app.state.telegram_bot_username = "meteo_ws90_bot"
+
+    transport = httpx.ASGITransport(app=app)
+    try:
+        with patch("app.routers.telegram.get_settings", return_value=settings):
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                resp = await client.get("/api/telegram/info")
+    finally:
+        app.state.telegram_client = prev_client
+        app.state.telegram_bot_username = prev_username
+
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "enabled": True,
+        "username": "meteo_ws90_bot",
+        "url": "https://t.me/meteo_ws90_bot",
+    }
+    mock_client.get_me.assert_not_awaited()
+    raw_body = resp.text
+    assert settings.telegram_bot_token not in raw_body
+    assert settings.telegram_webhook_secret not in raw_body
+    assert "1001" not in raw_body
+    assert "2002" not in raw_body
+
+
+@pytest.mark.asyncio
+async def test_telegram_info_lazy_lookup_when_cached_username_missing():
+    """GET /api/telegram/info lazily calls getMe when cached username is None and caches valid result."""
+    settings = _make_settings()
+    mock_client = AsyncMock()
+    mock_client.get_me.return_value = {"ok": True, "result": {"username": "meteo_lazy_bot"}}
+    prev_client = getattr(app.state, "telegram_client", None)
+    prev_username = getattr(app.state, "telegram_bot_username", None)
+    app.state.telegram_client = mock_client
+    app.state.telegram_bot_username = None
+
+    transport = httpx.ASGITransport(app=app)
+    try:
+        with patch("app.routers.telegram.get_settings", return_value=settings):
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                resp = await client.get("/api/telegram/info")
+        cached_after = app.state.telegram_bot_username
+    finally:
+        app.state.telegram_client = prev_client
+        app.state.telegram_bot_username = prev_username
+
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "enabled": True,
+        "username": "meteo_lazy_bot",
+        "url": "https://t.me/meteo_lazy_bot",
+    }
+    assert cached_after == "meteo_lazy_bot"
+    mock_client.get_me.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_telegram_info_fallback_when_get_me_raises_api_error():
+    """GET /api/telegram/info returns username=None and url=None safely when getMe raises TelegramAPIError."""
+    settings = _make_settings()
+    mock_client = AsyncMock()
+    mock_client.get_me.side_effect = TelegramAPIError("Telegram API error on getMe (502): Bad Gateway")
+    prev_client = getattr(app.state, "telegram_client", None)
+    prev_username = getattr(app.state, "telegram_bot_username", None)
+    app.state.telegram_client = mock_client
+    app.state.telegram_bot_username = None
+
+    transport = httpx.ASGITransport(app=app)
+    try:
+        with patch("app.routers.telegram.get_settings", return_value=settings):
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                resp = await client.get("/api/telegram/info")
+        cached_after = app.state.telegram_bot_username
+    finally:
+        app.state.telegram_client = prev_client
+        app.state.telegram_bot_username = prev_username
+
+    assert resp.status_code == 200
+    assert resp.json() == {"enabled": True, "username": None, "url": None}
+    assert cached_after is None
+    mock_client.get_me.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad_username", ["ab", "bad/bot", "bot\n", "a" * 65])
+async def test_telegram_info_rejects_invalid_cached_username(bad_username: str):
+    """GET /api/telegram/info suppresses invalid bot usernames before constructing t.me URLs."""
+    settings = _make_settings()
+    prev_username = getattr(app.state, "telegram_bot_username", None)
+    app.state.telegram_bot_username = bad_username
+
+    transport = httpx.ASGITransport(app=app)
+    try:
+        with patch("app.routers.telegram.get_settings", return_value=settings):
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                resp = await client.get("/api/telegram/info")
+    finally:
+        app.state.telegram_bot_username = prev_username
+
+    assert resp.status_code == 200
+    assert resp.json() == {"enabled": True, "username": None, "url": None}
+
+
+@pytest.mark.asyncio
+async def test_fetch_telegram_bot_username_valid_and_exception_safe(caplog):
+    """_fetch_telegram_bot_username validates username and logs only exception class on failure."""
+    client = AsyncMock()
+    client.get_me.return_value = {"ok": True, "result": {"username": "meteo_prod_bot"}}
+    assert await _fetch_telegram_bot_username(client) == "meteo_prod_bot"
+
+    client.get_me.return_value = {"ok": True, "result": {"username": "invalid-bot!"}}
+    assert await _fetch_telegram_bot_username(client) is None
+
+    client.get_me.side_effect = TelegramAPIError("secret-should-not-be-logged")
+    with caplog.at_level("WARNING"):
+        assert await _fetch_telegram_bot_username(client) is None
+
+    assert "TelegramAPIError" in caplog.text
+    assert "secret-should-not-be-logged" not in caplog.text
