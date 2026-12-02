@@ -9,6 +9,11 @@ services:
       - API_SECRET_KEY=local-secret-key-for-testing
       - TZ=Europe/Madrid
       - ALLOWED_ORIGINS=*
+      # Bot de Telegram (opcional)
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET:-}
+      - TELEGRAM_WEBHOOK_URL=${TELEGRAM_WEBHOOK_URL:-}
+      - TELEGRAM_ALLOWED_CHAT_IDS=${TELEGRAM_ALLOWED_CHAT_IDS:-}
     depends_on:
       timescaledb:
         condition: service_healthy

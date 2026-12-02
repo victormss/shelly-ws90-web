@@ -1,8 +1,26 @@
 """Weather Station API — SQLAlchemy models."""
 
-from sqlalchemy import Column, Float, DateTime, String, func
-from sqlalchemy.orm import DeclarativeBase
 from datetime import datetime, timezone
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Column,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Time,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase
 
 
 class Base(DeclarativeBase):
@@ -70,4 +88,143 @@ class WeatherRecord(Base):
         nullable=False,
         default=lambda: datetime.now(timezone.utc),
         server_default=func.now(),
+    )
+
+
+class TelegramUser(Base):
+    """Registered Telegram bot user and conversation state.
+
+    Maps to the 'telegram_users' table.
+    """
+
+    __tablename__ = "telegram_users"
+
+    chat_id = Column(BigInteger, primary_key=True, autoincrement=False)
+    username = Column(String, nullable=True)
+    first_name = Column(String, nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True, server_default=text("TRUE"))
+    chat_state = Column(String, nullable=True)
+    chat_state_data = Column(JSONB, nullable=True)
+    state_updated_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class TelegramAlert(Base):
+    """Threshold-based weather alert configured by a Telegram user.
+
+    Maps to the 'telegram_alerts' table.
+    """
+
+    __tablename__ = "telegram_alerts"
+    __table_args__ = (
+        CheckConstraint(
+            "metric IN ('temperature', 'wind_speed', 'humidity')",
+            name="ck_telegram_alerts_metric",
+        ),
+        CheckConstraint(
+            "operator IN ('gte', 'lte')",
+            name="ck_telegram_alerts_operator",
+        ),
+        CheckConstraint(
+            "cooldown_minutes >= 1 AND cooldown_minutes <= 1440",
+            name="ck_telegram_alerts_cooldown_minutes",
+        ),
+        Index("idx_telegram_alerts_chat_id", "chat_id"),
+        Index(
+            "idx_telegram_alerts_active",
+            "enabled",
+            "metric",
+            postgresql_where=text("enabled = TRUE"),
+        ),
+    )
+
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    chat_id = Column(
+        BigInteger,
+        ForeignKey("telegram_users.chat_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    metric = Column(String, nullable=False)
+    operator = Column(String, nullable=False)
+    threshold = Column(Float, nullable=False)
+    enabled = Column(Boolean, nullable=False, default=True, server_default=text("TRUE"))
+    is_triggered = Column(Boolean, nullable=False, default=False, server_default=text("FALSE"))
+    cooldown_minutes = Column(Integer, nullable=False, default=60, server_default=text("60"))
+    last_triggered_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class TelegramSchedule(Base):
+    """Scheduled daily weather summary configured by a Telegram user.
+
+    Maps to the 'telegram_schedules' table.
+    """
+
+    __tablename__ = "telegram_schedules"
+    __table_args__ = (
+        CheckConstraint(
+            "days_mode IN ('daily', 'weekdays', 'weekends')",
+            name="ck_telegram_schedules_days_mode",
+        ),
+        UniqueConstraint(
+            "chat_id",
+            "notify_time",
+            "days_mode",
+            name="uq_telegram_schedules_chat_time_days",
+        ),
+        Index("idx_telegram_schedules_chat_id", "chat_id"),
+        Index(
+            "idx_telegram_schedules_due",
+            "enabled",
+            "notify_time",
+            postgresql_where=text("enabled = TRUE"),
+        ),
+    )
+
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    chat_id = Column(
+        BigInteger,
+        ForeignKey("telegram_users.chat_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    notify_time = Column(Time, nullable=False)
+    days_mode = Column(String, nullable=False, default="daily", server_default=text("'daily'"))
+    enabled = Column(Boolean, nullable=False, default=True, server_default=text("TRUE"))
+    last_sent_date = Column(Date, nullable=True)
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+        onupdate=lambda: datetime.now(timezone.utc),
     )

@@ -1,6 +1,6 @@
 """Weather Station API — Ingest router (protected)."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime, timezone
 
@@ -10,6 +10,7 @@ from app.models import WeatherData
 from app.schemas import WeatherIngest, IngestResponse
 from app.auth import verify_api_key
 from app.services.records import upsert_weather_records
+from app.services.telegram.alerts import evaluate_alerts_for_reading
 
 router = APIRouter(prefix="/api/weather", tags=["ingest"])
 
@@ -22,6 +23,7 @@ router = APIRouter(prefix="/api/weather", tags=["ingest"])
 )
 async def ingest_weather_data(
     data: WeatherIngest,
+    background_tasks: BackgroundTasks,
     _api_key: str = Depends(verify_api_key),
     db: AsyncSession = Depends(get_db),
 ) -> IngestResponse:
@@ -46,8 +48,12 @@ async def ingest_weather_data(
     )
 
     db.add(record)
-    await upsert_weather_records(db, now, data, get_settings().tz)
+    settings = get_settings()
+    await upsert_weather_records(db, now, data, settings.tz)
     await db.commit()
+
+    if settings.telegram_enabled:
+        background_tasks.add_task(evaluate_alerts_for_reading, data, now)
 
     return IngestResponse(
         status="ok",

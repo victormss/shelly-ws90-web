@@ -12,12 +12,14 @@ Estación meteorológica Ecowitt WS90. Flujo de datos:
 WS90 → Zigbee2MQTT → Home Assistant (rest_command cada 5 min)
      → POST /api/weather/ingest → FastAPI → TimescaleDB
      → GET /api/weather/* → frontend estático (Nginx)
+     ⇄ POST /api/telegram/webhook → Bot de Telegram integrado (+ scheduler)
 ```
 
 ## Stack tecnológico
 
 - **API**: Python 3.12 + FastAPI + uvicorn (2 workers)
-- **Base de datos**: TimescaleDB (PostgreSQL 16), hypertable `weather_data` (retención de 1 año), continuous aggregates `hourly_weather_stats` / `daily_weather_stats`, tabla permanente `weather_records` (récords diarios, semanales, mensuales, anuales y totales con fecha/hora exacta)
+- **Base de datos**: TimescaleDB (PostgreSQL 16), hypertable `weather_data` (retención de 1 año), continuous aggregates `hourly_weather_stats` / `daily_weather_stats`, tabla permanente `weather_records` (récords diarios, semanales, mensuales, anuales y totales con fecha/hora exacta) y tablas del bot de Telegram (`telegram_users`, `telegram_alerts`, `telegram_schedules`)
+- **Bot de Telegram**: integrado dentro de `weather-api` (0 contenedores extra, feature flag `TELEGRAM_BOT_TOKEN`) mediante webhook HTTPS (`POST /api/telegram/webhook`) y planificador en segundo plano (alertas y resúmenes programados)
 - **ORM**: SQLAlchemy async + `asyncpg` (los endpoints de lectura usan SQL crudo con `text()`)
 - **Config**: pydantic-settings, variables de entorno vía `.env`
 - **Frontend**: HTML/CSS/JS vanilla en `frontend/dist/`, sin build
@@ -58,8 +60,11 @@ develop   → PR a main    → CI → aprobación PR → merge → push :latest 
 | Modelo ORM | `weather-api/app/models.py` |
 | Validación ingest (rangos físicos) y respuestas | `weather-api/app/schemas.py` |
 | Servicio de récords históricos | `weather-api/app/services/records.py` |
+| Capa compartida de consultas meteorológicas (Telegram/Alexa) | `weather-api/app/services/weather_queries.py` |
+| Bot de Telegram (cliente, formateadores, alertas, planificador, handlers) | `weather-api/app/services/telegram/` |
 | Endpoints | `weather-api/app/routers/{ingest,weather}.py` |
-| Schema de BD + continuous aggregates + `weather_records` | `db/init.sql` y `db/migrations/` |
+| Webhook de Telegram | `weather-api/app/routers/telegram.py` |
+| Schema de BD + continuous aggregates + `weather_records` + Telegram | `db/init.sql`, `db/migrations/20261202_add_telegram_bot.sql` |
 | Frontend (tiempo real e históricos) | `frontend/dist/{index.html,historicos.html}` |
 | Payload que envía Home Assistant | `homeassistant/weather_automation.yaml` |
 | Nginx: local / prod / staging y snippets | `nginx/conf.d/{default.conf, default.ssl.conf.template, staging.conf}`, `nginx/snippets/` |
@@ -69,7 +74,8 @@ develop   → PR a main    → CI → aprobación PR → merge → push :latest 
 
 - Todos los endpoints bajo `/api/` (ej: `/api/health`, `/api/weather/ingest`). Swagger en `/api/docs`, ReDoc en `/api/redoc`.
 - `POST /api/weather/ingest` requiere `Authorization: Bearer <API_SECRET_KEY>`.
+- `POST /api/telegram/webhook` valida `X-Telegram-Bot-Api-Secret-Token` (`TELEGRAM_WEBHOOK_SECRET`) y restringe opcionalmente los chats autorizados vía `TELEGRAM_ALLOWED_CHAT_IDS`.
 - `GET /api/weather/*` son públicos.
-- Nginx aplica rate limiting: 30 r/m API pública, 15 r/m ingest.
+- Nginx aplica rate limiting: 30 r/m API pública, 15 r/m ingest, 60 r/m webhook de Telegram (`client_max_body_size 64k`).
 - Todos los campos meteorológicos son opcionales (`Optional[float]`); los rangos físicos se validan en `WeatherIngest`.
 - Los tests corren **sin base de datos** (unit tests sobre schemas y modelos, mocks). No añadir tests que requieran Postgres al CI.

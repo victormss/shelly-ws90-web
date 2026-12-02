@@ -1,6 +1,6 @@
 """Weather Station API — Pydantic schemas for request/response validation."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime
 from typing import Optional
 
@@ -20,8 +20,9 @@ class WeatherIngest(BaseModel):
     uv_index: Optional[float] = Field(None, description="UV index", ge=0, le=20)
     illuminance: Optional[float] = Field(None, description="Light level in lux", ge=0)
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        allow_inf_nan=False,
+        json_schema_extra={
             "example": {
                 "temperature": 22.5,
                 "humidity": 65.0,
@@ -33,7 +34,8 @@ class WeatherIngest(BaseModel):
                 "uv_index": 3.0,
                 "illuminance": 45000.0,
             }
-        }
+        },
+    )
 
 
 # ─── Response schemas ───
