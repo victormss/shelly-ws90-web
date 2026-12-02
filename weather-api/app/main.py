@@ -12,7 +12,7 @@ from app.config import get_settings
 from app.database import engine
 from app.routers import ingest, telegram, weather
 from app.schemas import HealthResponse
-from app.services.telegram.client import TelegramClient
+from app.services.telegram.client import TelegramClient, extract_bot_username
 from app.services.telegram.handlers import BOT_COMMANDS
 from app.services.telegram.scheduler import scheduler_loop
 
@@ -51,6 +51,16 @@ async def _register_telegram_bot(client: TelegramClient) -> None:
         logger.warning("Telegram startup registration skipped: %s", type(exc).__name__)
 
 
+async def _fetch_telegram_bot_username(client: TelegramClient) -> str | None:
+    """Fetch and validate the Telegram bot username without failing startup."""
+    try:
+        resp = await client.get_me()
+        return extract_bot_username(resp)
+    except Exception as exc:
+        logger.warning("Telegram getMe lookup failed: %s", type(exc).__name__)
+        return None
+
+
 async def _stop_scheduler(
     stop_event: asyncio.Event | None,
     scheduler_task: asyncio.Task | None,
@@ -82,6 +92,7 @@ async def lifespan(app: FastAPI):
         telegram_client = TelegramClient((settings.telegram_bot_token or "").strip())
         app.state.telegram_client = telegram_client
         await _register_telegram_bot(telegram_client)
+        app.state.telegram_bot_username = await _fetch_telegram_bot_username(telegram_client)
         stop_event = asyncio.Event()
         scheduler_task = asyncio.create_task(scheduler_loop(stop_event, telegram_client))
 

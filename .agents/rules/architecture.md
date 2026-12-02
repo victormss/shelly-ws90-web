@@ -63,9 +63,9 @@ develop   → PR a main    → CI → aprobación PR → merge → push :latest 
 | Capa compartida de consultas meteorológicas (Telegram/Alexa) | `weather-api/app/services/weather_queries.py` |
 | Bot de Telegram (cliente, formateadores, alertas, planificador, handlers) | `weather-api/app/services/telegram/` |
 | Endpoints | `weather-api/app/routers/{ingest,weather}.py` |
-| Webhook de Telegram | `weather-api/app/routers/telegram.py` |
+| Webhook e info de Telegram | `weather-api/app/routers/telegram.py` |
 | Schema de BD + continuous aggregates + `weather_records` + Telegram | `db/init.sql`, `db/migrations/20261202_add_telegram_bot.sql` |
-| Frontend (tiempo real e históricos) | `frontend/dist/{index.html,historicos.html}` |
+| Frontend (tiempo real, históricos y guía del bot) | `frontend/dist/{index.html,historicos.html,bot.html}` |
 | Payload que envía Home Assistant | `homeassistant/weather_automation.yaml` |
 | Nginx: local / prod / staging y snippets | `nginx/conf.d/{default.conf, default.ssl.conf.template, staging.conf}`, `nginx/snippets/` |
 | Workflows | `.github/workflows/{ci.yml (main), staging.yml (develop)}` |
@@ -75,7 +75,7 @@ develop   → PR a main    → CI → aprobación PR → merge → push :latest 
 - Todos los endpoints bajo `/api/` (ej: `/api/health`, `/api/weather/ingest`). Swagger en `/api/docs`, ReDoc en `/api/redoc`.
 - `POST /api/weather/ingest` requiere `Authorization: Bearer <API_SECRET_KEY>`.
 - `POST /api/telegram/webhook` valida `X-Telegram-Bot-Api-Secret-Token` (`TELEGRAM_WEBHOOK_SECRET`) y restringe opcionalmente los chats autorizados vía `TELEGRAM_ALLOWED_CHAT_IDS`.
-- `GET /api/weather/*` son públicos.
+- `GET /api/weather/*` y `GET /api/telegram/info` son públicos (este último solo expone disponibilidad y enlace `t.me`, nunca secretos).
 - Nginx aplica rate limiting: 30 r/m API pública, 15 r/m ingest, 60 r/m webhook de Telegram (`client_max_body_size 64k`).
 - Todos los campos meteorológicos son opcionales (`Optional[float]`); los rangos físicos se validan en `WeatherIngest`.
 - Los tests corren **sin base de datos** (unit tests sobre schemas y modelos, mocks). No añadir tests que requieran Postgres al CI.
