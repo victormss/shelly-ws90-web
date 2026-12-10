@@ -73,9 +73,9 @@ async def get_weather_history(
 
     # For longer ranges, use TimescaleDB time_bucket to downsample
     if range in ("7d", "30d"):
-        bucket_size = "15 minutes" if range == "7d" else "1 hour"
+        bucket_size = timedelta(minutes=15) if range == "7d" else timedelta(hours=1)
         result = await db.execute(
-            text(f"""
+            text("""
                 SELECT
                     time_bucket(:bucket, time) AS time,
                     AVG(temperature) AS temperature,
