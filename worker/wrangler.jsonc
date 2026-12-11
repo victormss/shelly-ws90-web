@@ -2,15 +2,19 @@
   // ============================================
   // Configuración de Cloudflare Workers — Estación Meteorológica WS90
   // ============================================
-  // Nota: los `database_id` UUID de ceros son marcadores locales válidos para
-  // `wrangler dev --local`, `wrangler d1 migrations apply DB --local`, Vitest
-  // y `wrangler deploy --dry-run`. Se sustituirán por los UUID reales tras
-  // ejecutar `wrangler d1 create` cuando exista la cuenta de Cloudflare.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "weather-station",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-08",
   "compatibility_flags": ["nodejs_compat"],
+
+  // Custom Domain gestionado automáticamente por Cloudflare en la zona victorsantos.com.es
+  "routes": [
+    {
+      "pattern": "meteocf.victorsantos.com.es",
+      "custom_domain": true
+    }
+  ],
 
   // Telemetría nativa: Workers Logs (100 %) y Traces (10 %)
   "observability": {
@@ -38,7 +42,7 @@
     {
       "binding": "DB",
       "database_name": "weather-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "59a638db-7eff-402f-9db0-7bae2dbcd341",
       "migrations_dir": "../db/d1/migrations"
     }
   ],
@@ -89,6 +93,8 @@
   // Entorno espejo de staging (`wrangler --env staging`)
   "env": {
     "staging": {
+      // Evita heredar el Custom Domain principal en despliegues de staging
+      "routes": [],
       // Telemetría explícita para el entorno de staging
       "observability": {
         "enabled": true,
@@ -109,7 +115,7 @@
         {
           "binding": "DB",
           "database_name": "weather-db-staging",
-          "database_id": "00000000-0000-0000-0000-000000000001",
+          "database_id": "c24883f9-85df-4210-a761-b225fd210aee",
           "migrations_dir": "../db/d1/migrations"
         }
       ],
