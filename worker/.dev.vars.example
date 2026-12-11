@@ -1,0 +1,20 @@
+# ============================================
+# Variables secretas para desarrollo local con Wrangler (`wrangler dev --local`)
+# ============================================
+# Copia este archivo como `.dev.vars` (ignorado por Git) para probar en local.
+# En producción y staging estos valores se cargan con `wrangler secret put <NOMBRE>`.
+
+# Clave secreta Bearer para autenticar POST /api/weather/ingest desde Home Assistant
+API_SECRET_KEY=change-me-local-ingest-secret
+
+# Integración opcional con el bot de Telegram (dejar TELEGRAM_BOT_TOKEN vacío para desactivar)
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_BOT_USERNAME=ejemplo_meteo_bot
+TELEGRAM_WEBHOOK_SECRET=change-me-local-webhook-secret
+TELEGRAM_WEBHOOK_URL=https://meteo.victorsantos.com.es/api/telegram/webhook
+
+# Lista opcional de chat_id autorizados separados por comas (vacío = cualquier usuario)
+TELEGRAM_ALLOWED_CHAT_IDS=
+
+# Modo dry-run: evalúa alertas y resúmenes en D1 sin enviar mensajes HTTP reales a Telegram
+TELEGRAM_DRY_RUN=false

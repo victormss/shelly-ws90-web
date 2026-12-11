@@ -58,3 +58,36 @@ Frontend: abrir `http://localhost:8080`. Los archivos de `frontend/dist` se mont
 ```powershell
 docker compose -f docker-compose.local.yml down        # conserva datos
 ```
+
+## 6. Stack Cloudflare Worker + D1 (`worker/`)
+
+El Worker replica la API, el bot de Telegram y sirve `frontend/dist` en local mediante Miniflare + D1 local (sin cuenta de Cloudflare):
+
+```powershell
+Push-Location worker
+npm ci                                                     # primera vez
+Copy-Item .dev.vars.example .dev.vars                      # opcional para wrangler dev
+npm run db:migrate:local                                   # aplica db/d1/migrations/*.sql en D1 local
+npm run typecheck                                          # tsc --noEmit (igual que CI)
+npm test                                                   # Vitest + Miniflare + D1 (igual que CI)
+npm run build:dry-run                                      # wrangler deploy --dry-run
+npx wrangler deploy --env staging --dry-run --outdir .wrangler/dry-run-staging
+Pop-Location
+```
+
+Para levantar el servidor local del Worker en `http://localhost:8787`:
+
+```powershell
+Push-Location worker; npm run dev; Pop-Location
+```
+
+Probar ingestión y consulta contra el Worker local (`API_SECRET_KEY` de `worker/.dev.vars`):
+
+```powershell
+$headers = @{ Authorization = "Bearer change-me-local-ingest-secret" }
+$body = @{ temperature = 21.4; humidity = 58; pressure = 1015.2; wind_speed = 8.5;
+           wind_direction = 225; wind_gust = 14.1; rain = 0.2; uv_index = 4; illuminance = 32000 } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8787/api/weather/ingest -Headers $headers -ContentType 'application/json' -Body $body
+Invoke-RestMethod http://localhost:8787/api/weather/current
+Invoke-RestMethod http://localhost:8787/api/health
+```

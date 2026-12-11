@@ -83,3 +83,80 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  # Verificación del Worker de Cloudflare (TypeScript, Vitest con Miniflare y dry-run sin secretos)
+  worker-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: worker/package-lock.json
+
+      - name: Instalar dependencias del Worker
+        run: npm ci
+
+      - name: Comprobar tipos TypeScript
+        run: npm run typecheck
+
+      - name: Ejecutar tests del Worker
+        run: npm test
+
+      - name: Dry-run de despliegue (producción y staging)
+        run: |
+          npx wrangler deploy --env="" --dry-run --outdir .wrangler/dry-run
+          npx wrangler deploy --env staging --dry-run --outdir .wrangler/dry-run-staging
+
+  # Despliegue automático en Cloudflare Workers + D1 (producción), activado tras activar la variable CLOUDFLARE_ENABLED
+  deploy-cloudflare-prod:
+    needs: [build-and-test, worker-test]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ENABLED == 'true'
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: worker/package-lock.json
+
+      - name: Instalar dependencias del Worker
+        run: npm ci
+
+      - name: Aplicar migraciones D1 remotas (producción)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler d1 migrations apply DB --remote
+
+      - name: Desplegar Worker en producción
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --env=""
+
+      - name: Registrar comandos y webhook de Telegram (producción)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_URL: ${{ secrets.TELEGRAM_WEBHOOK_URL }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ]; then
+            node scripts/register-telegram-webhook.mjs
+          else
+            echo "TELEGRAM_BOT_TOKEN vacío: omitiendo registro de webhook."
+          fi

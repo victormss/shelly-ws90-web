@@ -35,12 +35,16 @@ Ejemplo usado abajo: `dew_point` (°C).
 | 8 | `weather-api/tests/test_health.py` | Test de valor válido y de rechazo fuera de rango |
 | 9 | `frontend/dist/index.html` + `js/app.js` | Tarjeta (seguir el patrón de `card-illuminance` / `updateIlluminance()`) y llamada en el render. `js/charts.js` si va en la gráfica; `historicos.html` + `js/historicos.js` si muestra récord |
 | 10 | `homeassistant/weather_automation.yaml` | Línea en el `payload` con el entity id real (preguntar al usuario). Ojo con la coma JSON del último elemento |
+| 11 | `db/d1/migrations/YYYYMMDD_<desc>.sql` | **Nuevo (Cloudflare D1).** `ALTER TABLE weather_data ADD COLUMN ...` y columnas agregadas en `hourly_weather_stats` y `daily_weather_stats` si aplica |
+| 12 | `worker/src/` (`types.ts`, `schemas.ts`, `routes/ingest.ts`, `services/aggregates.ts`, `services/weatherQueries.ts`, `services/records.ts`) + `worker/scripts/migrate-postgres-to-d1.mjs` + `worker/test/` | Paridad en el stack Edge: campos TS/Zod, `INSERT` en `ingest.ts`, `UPSERT` en `aggregates.ts`, `SELECT` en `weatherQueries.ts` (`/current`, `/history`, `/stats`), métricas de récords en `records.ts` y tests en `worker/test/` |
 
 Comprueba que no falta ningún sitio comparando con un campo existente. Ambos recuentos deben coincidir:
 
 ```powershell
 $files = Get-ChildItem weather-api/app -Recurse -Filter *.py
 ($files | Select-String "illuminance").Count; ($files | Select-String "dew_point").Count
+$workerFiles = Get-ChildItem worker/src -Recurse -Filter *.ts
+($workerFiles | Select-String "illuminance").Count; ($workerFiles | Select-String "dew_point").Count
 ```
 
 ## 2. Validar en local
@@ -58,5 +62,6 @@ La API nueva hace `SELECT dew_point`, así que **la migración va antes que la i
 1. Migración en **staging** → deploy API staging → sync frontend staging → verificar.
 2. Home Assistant: añadir el campo al payload. Pydantic ignora campos desconocidos, así que es seguro en cualquier orden. Pero mientras no se añada, el campo quedará `null`.
 3. Tras merge a `main`: migración en **producción** (con confirmación) → deploy API → sync frontend.
+4. En **Cloudflare D1**, aplica la migración `db/d1/migrations/` antes del despliegue del Worker (`wrangler d1 migrations apply DB --env staging --remote` en staging y `--remote` en producción tras confirmación) y valida `npm run typecheck` + `npm test` en `worker/`.
 
 Comandos de deploy: skill `deploy`. Comandos de migración: [references/migrations.md](references/migrations.md).

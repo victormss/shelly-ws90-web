@@ -122,6 +122,9 @@ function initEventListeners() {
     if (nextBtn) {
         nextBtn.addEventListener('click', () => stepPeriodKey(-1));
     }
+
+    // Pause background polling while tab is hidden to conserve Worker request quota
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 }
 
 function stepPeriodKey(delta) {
@@ -199,12 +202,32 @@ async function loadPeriodKey(period, key) {
     renderRecordsCards(period, data);
 }
 
+function stopAutoRefresh() {
+    if (state.refreshTimer) {
+        clearInterval(state.refreshTimer);
+        state.refreshTimer = null;
+    }
+}
+
 function startAutoRefresh() {
-    if (state.refreshTimer) clearInterval(state.refreshTimer);
+    stopAutoRefresh();
+    if (document.hidden) return;
+
     state.refreshTimer = setInterval(() => {
         state.cache.clear();
         fetchSummary();
     }, CONFIG.REFRESH_INTERVAL);
+}
+
+function handleVisibilityChange() {
+    if (document.hidden) {
+        stopAutoRefresh();
+        return;
+    }
+
+    state.cache.clear();
+    fetchSummary();
+    startAutoRefresh();
 }
 
 // ─── Formatting Helpers ───

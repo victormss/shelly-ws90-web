@@ -1,0 +1,14 @@
+# Cabeceras de seguridad globales para Cloudflare Workers Static Assets
+# Nota: este fichero solo aplica a assets estáticos; las rutas /api/* se gestionan en el Worker.
+/*
+  X-Frame-Options: SAMEORIGIN
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
+# Caché de 7 días para hojas de estilo y scripts (invalidación mediante ?v=N en HTML)
+/css/*
+  Cache-Control: public, max-age=604800
+
+/js/*
+  Cache-Control: public, max-age=604800

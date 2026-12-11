@@ -22,9 +22,10 @@ WS90 → Zigbee2MQTT → Home Assistant (rest_command cada 5 min)
 - **Bot de Telegram**: integrado dentro de `weather-api` (0 contenedores extra, feature flag `TELEGRAM_BOT_TOKEN`) mediante webhook HTTPS (`POST /api/telegram/webhook`) y planificador en segundo plano (alertas y resúmenes programados)
 - **ORM**: SQLAlchemy async + `asyncpg` (los endpoints de lectura usan SQL crudo con `text()`)
 - **Config**: pydantic-settings, variables de entorno vía `.env`
-- **Frontend**: HTML/CSS/JS vanilla en `frontend/dist/`, sin build
-- **Proxy/SSL**: Nginx + Let's Encrypt (certbot)
-- **CI/CD**: GitHub Actions → build + push a GHCR. Staging hace pull manual (`deploy.ps1`); producción (`MeteoProd`) además ejecuta `watchtower` para auto-actualización
+- **Frontend**: HTML/CSS/JS vanilla en `frontend/dist/`, sin build (servido por Nginx en VPS y por Workers Static Assets en Cloudflare)
+- **Proxy/SSL**: Nginx + Let's Encrypt (certbot) en VPS; Custom Domains + Edge TLS en Cloudflare
+- **Stack Edge coexistente (Cloudflare)**: Worker TypeScript (`worker/`, Hono + `@hono/zod-openapi`) sobre Cloudflare D1 (`db/d1/migrations/`), Rate Limiting nativo (`API_LIMITER`, `INGEST_LIMITER`, `TELEGRAM_LIMITER`), caché Edge (`caches.default`) y Cron Trigger `* * * * *` (resúmenes Telegram + purga diaria a las `03:05 UTC`), con paridad 1:1 respecto a `weather-api/`
+- **CI/CD**: GitHub Actions → build + push a GHCR (VPS: staging hace pull manual con `deploy.ps1`; `MeteoProd` ejecuta `watchtower`) + job `worker-test` (`typecheck`, `vitest`, `wrangler deploy --dry-run`) y despliegue condicional a Cloudflare Workers/D1 cuando `vars.CLOUDFLARE_ENABLED == 'true'`
 - **Registro de imágenes**: `ghcr.io/victormss/shelly-ws90-web/weather-api`
 
 ## Entornos e infraestructura
@@ -44,8 +45,8 @@ WS90 → Zigbee2MQTT → Home Assistant (rest_command cada 5 min)
 ## Estrategia de ramas y CI/CD
 
 ```
-feature/* → PR a develop → CI (flake8 + pytest + docker build) → merge → push :staging a GHCR
-develop   → PR a main    → CI → aprobación PR → merge → push :latest a GHCR
+feature/* → PR a develop → CI (flake8 + pytest + docker build; worker-test) → merge → push :staging a GHCR (+ deploy Cloudflare staging si CLOUDFLARE_ENABLED=true)
+develop   → PR a main    → CI → aprobación PR → merge → push :latest a GHCR (+ deploy Cloudflare prod si CLOUDFLARE_ENABLED=true)
 ```
 
 - **`main`**: protegida. Solo recibe PRs aprobados desde `develop`.
@@ -68,6 +69,10 @@ develop   → PR a main    → CI → aprobación PR → merge → push :latest 
 | Frontend (tiempo real, históricos y guía del bot) | `frontend/dist/{index.html,historicos.html,bot.html}` |
 | Payload que envía Home Assistant | `homeassistant/weather_automation.yaml` |
 | Nginx: local / prod / staging y snippets | `nginx/conf.d/{default.conf, default.ssl.conf.template, staging.conf}`, `nginx/snippets/` |
+| Worker Edge (Hono, rutas, servicios, Telegram, cron, config) | `worker/src/{index.ts, schemas.ts, types.ts}`, `worker/src/{routes,services,telegram,utils}/`, `worker/wrangler.jsonc` |
+| Esquema y migraciones D1 (SQLite) | `db/d1/migrations/0001_init.sql` |
+| Scripts de migración PG→D1 y registro de webhook | `worker/scripts/{migrate-postgres-to-d1.mjs, register-telegram-webhook.mjs}` |
+| Tests del Worker (Vitest + Miniflare + D1 real) | `worker/test/` |
 | Workflows | `.github/workflows/{ci.yml (main), staging.yml (develop)}` |
 
 ## Convenciones de la API
@@ -77,5 +82,7 @@ develop   → PR a main    → CI → aprobación PR → merge → push :latest 
 - `POST /api/telegram/webhook` valida `X-Telegram-Bot-Api-Secret-Token` (`TELEGRAM_WEBHOOK_SECRET`) y restringe opcionalmente los chats autorizados vía `TELEGRAM_ALLOWED_CHAT_IDS`.
 - `GET /api/weather/*` y `GET /api/telegram/info` son públicos (este último solo expone disponibilidad y enlace `t.me`, nunca secretos).
 - Nginx aplica rate limiting: 30 r/m API pública, 15 r/m ingest, 60 r/m webhook de Telegram (`client_max_body_size 64k`).
-- Todos los campos meteorológicos son opcionales (`Optional[float]`); los rangos físicos se validan en `WeatherIngest`.
-- Los tests corren **sin base de datos** (unit tests sobre schemas y modelos, mocks). No añadir tests que requieran Postgres al CI.
+- Todos los campos meteorológicos son opcionales (`Optional[float]`); los rangos físicos se validan en `WeatherIngest` (y `WeatherIngestSchema` en el Worker).
+- Los tests Python corren **sin base de datos** (unit tests sobre schemas y modelos, mocks). No añadir tests que requieran Postgres al CI.
+- Los tests del Worker (`worker/test/`) usan `@cloudflare/vitest-plugin` + Miniflare con D1 local efímero y las migraciones de `db/d1/migrations/`, sin requerir cuenta ni secretos de Cloudflare.
+- Mientras coexistan ambos stacks (VPS y Cloudflare), cualquier cambio en endpoints, esquema, frontend o bot de Telegram debe mantener paridad entre `weather-api/` + `db/` y `worker/` + `db/d1/migrations/`.

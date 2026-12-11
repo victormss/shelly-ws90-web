@@ -96,6 +96,9 @@ function initEventListeners() {
             }
         });
     });
+
+    // Pause background polling while tab is hidden to conserve Worker request quota
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 }
 
 // ─── Data Fetching ───
@@ -121,12 +124,33 @@ async function fetchCurrentWeather() {
     }
 }
 
+function stopAutoRefresh() {
+    if (state.refreshTimer) {
+        clearInterval(state.refreshTimer);
+        state.refreshTimer = null;
+    }
+}
+
 function startAutoRefresh() {
-    if (state.refreshTimer) clearInterval(state.refreshTimer);
+    stopAutoRefresh();
+    if (document.hidden) return;
 
     state.refreshTimer = setInterval(() => {
         fetchCurrentWeather();
     }, CONFIG.REFRESH_INTERVAL);
+}
+
+function handleVisibilityChange() {
+    if (document.hidden) {
+        stopAutoRefresh();
+        return;
+    }
+
+    fetchCurrentWeather();
+    if (typeof fetchAndUpdateCharts === 'function') {
+        fetchAndUpdateCharts(state.selectedRange);
+    }
+    startAutoRefresh();
 }
 
 // ─── UI Updates ───

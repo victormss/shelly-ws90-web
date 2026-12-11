@@ -110,3 +110,16 @@ El siguiente deploy normal volverá a la última imagen. En producción, ten en 
 
 - [references/server-setup.md](references/server-setup.md): preparar un servidor nuevo y el primer certificado SSL.
 - [references/troubleshooting.md](references/troubleshooting.md): diagnóstico por síntoma, SSL, memoria y GHCR login.
+- [worker/README.md](../../../worker/README.md): runbook completo de despliegue, migración histórica PG→D1, cutover por Custom Domains y rollback DNS en Cloudflare Workers + D1.
+
+## Despliegue en Cloudflare Workers + D1 (stack coexistente)
+
+Mientras el stack Edge (`worker/` + `db/d1/migrations/`) conviva con los VPS:
+
+- **CI/CD automático**: los workflows `.github/workflows/staging.yml` (`develop`) y `.github/workflows/ci.yml` (`main`) ejecutan siempre `worker-test` (sin secretos). Los jobs `deploy-cloudflare-staging` y `deploy-cloudflare-prod` solo se ejecutan cuando la variable de repositorio `CLOUDFLARE_ENABLED` vale `'true'`.
+- **Producción requiere confirmación explícita del usuario** también antes de ejecutar `wrangler d1 migrations apply DB --remote`, `wrangler deploy` (sin `--env staging` ni `--dry-run`) o cambios DNS/Custom Domains en producción.
+- **Comandos manuales desde `worker/`**:
+  - Staging: `npx wrangler d1 migrations apply DB --env staging --remote` y `npx wrangler deploy --env staging`.
+  - Producción (tras confirmación): `npx wrangler d1 migrations apply DB --remote` y `npx wrangler deploy`.
+  - Registrar webhook de Telegram: `node scripts/register-telegram-webhook.mjs` (con `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_URL` y `TELEGRAM_WEBHOOK_SECRET` en variables de entorno).
+- Consulta [worker/README.md](../../../worker/README.md) para el procedimiento completo de cutover (`TELEGRAM_DRY_RUN`, migración por lotes con `migrate-postgres-to-d1.mjs` y rollback DNS instantáneo).
