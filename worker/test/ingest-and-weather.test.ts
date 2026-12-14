@@ -737,6 +737,77 @@ describe("POST /api/weather/ingest & /api/weather/* end-to-end with D1", () => {
     expect(data1h.previous.map((r) => r.temperature)).toEqual([14.5]);
   });
 
+  it("queries /api/weather/history/compare for 7d and 30d periods with matching offsets", async () => {
+    const nowMs = Date.UTC(2026, 11, 14, 15, 0, 0);
+    let currentIngestMs = nowMs;
+
+    const app = new OpenAPIHono<{ Bindings: Env }>();
+    registerIngestRoutes(app, { nowFn: () => currentIngestMs });
+    registerWeatherRoutes(app, { nowFn: () => nowMs });
+    const origin = nextTestOrigin();
+    const testEnv = makeTestEnv();
+
+    const postReading = async (tsMs: number, payload: Record<string, number>) => {
+      currentIngestMs = tsMs;
+      const res = await app.fetch(
+        new Request(`${origin}/api/weather/ingest`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${TEST_SECRET}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        }),
+        testEnv,
+      );
+      expect(res.status).toBe(200);
+    };
+
+    const DAY = 86_400_000;
+
+    // 70 days ago: outside both 30d windows
+    await postReading(nowMs - 70 * DAY, { temperature: 25.0, wind_direction: 45.0 });
+    // 45 days ago: inside 30d previous window ([-60d, -30d])
+    await postReading(nowMs - 45 * DAY, { temperature: 19.0, wind_direction: 120.0 });
+    // 10 days ago: inside 7d previous window ([-14d, -7d]) and 30d current window
+    await postReading(nowMs - 10 * DAY, { temperature: 11.0, wind_direction: 180.0 });
+    // 2 days ago: inside 7d current window and 30d current window
+    await postReading(nowMs - 2 * DAY, { temperature: 14.0, wind_direction: 270.0 });
+
+    const res7d = await app.fetch(
+      new Request(`${origin}/api/weather/history/compare?range=7d`),
+      testEnv,
+    );
+    expect(res7d.status).toBe(200);
+    const data7d = (await res7d.json()) as {
+      range: string;
+      offset_hours: number;
+      current: Array<{ temperature: number; wind_direction: number }>;
+      previous: Array<{ temperature: number; wind_direction: number }>;
+    };
+    expect(data7d.range).toBe("7d");
+    expect(data7d.offset_hours).toBe(168);
+    expect(data7d.current.map((r) => r.temperature)).toEqual([14.0]);
+    expect(data7d.previous.map((r) => r.temperature)).toEqual([11.0]);
+
+    const res30d = await app.fetch(
+      new Request(`${origin}/api/weather/history/compare?range=30d`),
+      testEnv,
+    );
+    expect(res30d.status).toBe(200);
+    const data30d = (await res30d.json()) as {
+      range: string;
+      offset_hours: number;
+      current: Array<{ temperature: number; wind_direction: number }>;
+      previous: Array<{ temperature: number; wind_direction: number }>;
+    };
+    expect(data30d.range).toBe("30d");
+    expect(data30d.offset_hours).toBe(720);
+    expect(data30d.current.map((r) => r.temperature)).toEqual([11.0, 14.0]);
+    expect(data30d.previous.map((r) => r.temperature)).toEqual([19.0]);
+    expect(data30d.previous[0].wind_direction).toBe(120.0);
+  });
+
   it("returns 422 for invalid query parameters across /history, /history/compare, /stats, and /records", async () => {
     const app = createWeatherRouter();
     const origin = nextTestOrigin();
@@ -744,8 +815,7 @@ describe("POST /api/weather/ingest & /api/weather/* end-to-end with D1", () => {
 
     const invalidRequests = [
       `${origin}/api/weather/history?range=99d`,
-      `${origin}/api/weather/history/compare?range=7d`,
-      `${origin}/api/weather/history/compare?range=30d`,
+      `${origin}/api/weather/history/compare?range=99d`,
       `${origin}/api/weather/history/compare?range=invalid`,
       `${origin}/api/weather/stats?days=0`,
       `${origin}/api/weather/stats?days=400`,

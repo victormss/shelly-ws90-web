@@ -97,9 +97,9 @@ const historyCompareWeatherRoute = createRoute({
   method: "get",
   path: "/api/weather/history/compare",
   tags: ["weather"],
-  summary: "Get historical weather data compared with the previous day",
+  summary: "Get historical weather data compared with the previous period",
   description:
-    "Returns the intraday weather series paired with the matching time window from 24 hours earlier.",
+    "Returns the weather series paired with the matching previous period (24h earlier for intraday ranges, 7d for 7d, 30d for 30d).",
   request: {
     query: HistoryCompareQuerySchema,
   },

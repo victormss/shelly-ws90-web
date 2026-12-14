@@ -12,7 +12,14 @@ export const PERIOD_TYPES = [
 
 export type PeriodType = (typeof PERIOD_TYPES)[number];
 
-export const COMPARE_HISTORY_RANGES = ["1h", "6h", "12h", "24h"] as const;
+export const COMPARE_HISTORY_RANGES = [
+  "1h",
+  "6h",
+  "12h",
+  "24h",
+  "7d",
+  "30d",
+] as const;
 
 export type CompareHistoryRange = (typeof COMPARE_HISTORY_RANGES)[number];
 

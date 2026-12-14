@@ -237,7 +237,7 @@ export const WeatherHistoryCompareResponseSchema = z
   })
   .openapi("WeatherHistoryCompareResponse", {
     description:
-      "Intraday weather series paired with the previous day's series shifted by 24 hours.",
+      "Weather series paired with the matching previous period (24h earlier for intraday ranges, 7d for 7d, 30d for 30d).",
   });
 
 // ─── Query & error schemas ───
@@ -273,7 +273,7 @@ export const HistoryCompareQuerySchema = z.object({
         name: "range",
         in: "query",
       },
-      description: "Intraday time range to compare against the previous day",
+      description: "Time range to compare against the previous period",
       example: "24h",
     }),
 });

@@ -9,7 +9,7 @@
 // ─── Constants & State ───
 const MS_PER_HOUR = 60 * 60 * 1000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
-const COMPARE_SUPPORTED_RANGES = new Set(['1h', '6h', '12h', '24h']);
+const COMPARE_SUPPORTED_RANGES = new Set(['1h', '6h', '12h', '24h', '7d', '30d']);
 const COMPARE_STORAGE_KEY = 'compareYesterday';
 
 let chartTemp = null;
@@ -123,7 +123,44 @@ const crosshairPlugin = {
     },
 };
 
-// ─── Wind Moving Average Helpers (Option A) ───
+// ─── Range Labels & Moving Average Helpers ───
+function getCompareRangeConfig(range) {
+    if (range === '7d') {
+        return {
+            defaultOffsetHours: 7 * 24,
+            toggleText: 'Comparar 7d ant.',
+            toggleTitle: 'Comparar cada gráfica con los 7 días anteriores',
+            currentLabel: 'Últ. 7d',
+            previousLabel: '7d ant.',
+            windCurrentSuffix: '7d',
+            windPreviousSuffix: '7d ant.',
+            smoothWindowMs: 0,
+        };
+    }
+    if (range === '30d') {
+        return {
+            defaultOffsetHours: 30 * 24,
+            toggleText: 'Comparar 30d ant.',
+            toggleTitle: 'Comparar tendencia suavizada (media 24h) con los 30 días anteriores',
+            currentLabel: 'Media 24h (30d)',
+            previousLabel: 'Media 24h (30d ant.)',
+            windCurrentSuffix: '30d',
+            windPreviousSuffix: '30d ant.',
+            smoothWindowMs: MS_PER_DAY,
+        };
+    }
+    return {
+        defaultOffsetHours: 24,
+        toggleText: 'Comparar ayer',
+        toggleTitle: 'Comparar cada gráfica con los datos de ayer',
+        currentLabel: 'Hoy',
+        previousLabel: 'Ayer',
+        windCurrentSuffix: 'Hoy',
+        windPreviousSuffix: 'Ayer',
+        smoothWindowMs: 0,
+    };
+}
+
 function getWindAvgConfig(range) {
     if (range === '1h') {
         return { windowMs: 15 * 60 * 1000, label: 'Media 15m' };
@@ -131,7 +168,13 @@ function getWindAvgConfig(range) {
     if (range === '6h') {
         return { windowMs: 30 * 60 * 1000, label: 'Media 30m' };
     }
-    return { windowMs: 60 * 60 * 1000, label: 'Media 1h' };
+    if (range === '7d') {
+        return { windowMs: 6 * MS_PER_HOUR, label: 'Media 6h' };
+    }
+    if (range === '30d') {
+        return { windowMs: MS_PER_DAY, label: 'Media 24h' };
+    }
+    return { windowMs: MS_PER_HOUR, label: 'Media 1h' };
 }
 
 /**
@@ -696,13 +739,19 @@ function syncCompareToggleUI(range) {
     toggleBtn.classList.remove('hidden');
     const supported = COMPARE_SUPPORTED_RANGES.has(range);
     const active = supported && compareEnabled;
+    const cfg = getCompareRangeConfig(range);
+
+    const labelEl = document.getElementById('compareToggleLabel');
+    if (labelEl) {
+        labelEl.textContent = cfg.toggleText;
+    }
 
     toggleBtn.disabled = !supported;
     toggleBtn.classList.toggle('active', active);
     toggleBtn.setAttribute('aria-pressed', String(active));
     toggleBtn.title = supported
-        ? 'Comparar cada gráfica con los datos de ayer'
-        : 'La comparativa con ayer solo está disponible en 1H, 6H y 24H';
+        ? cfg.toggleTitle
+        : 'La comparativa no está disponible para este rango';
 }
 
 // ─── Fetch and Update Charts ───
@@ -723,11 +772,14 @@ async function fetchAndUpdateCharts(range) {
 
             if (compareResponse.ok) {
                 const payload = await compareResponse.json();
+                const cfg = getCompareRangeConfig(range);
                 chartDataCache = {
                     range,
                     current: Array.isArray(payload.current) ? payload.current : [],
                     previous: Array.isArray(payload.previous) ? payload.previous : [],
-                    offsetHours: Number.isFinite(payload.offset_hours) ? payload.offset_hours : 24,
+                    offsetHours: Number.isFinite(payload.offset_hours)
+                        ? payload.offset_hours
+                        : cfg.defaultOffsetHours,
                 };
                 renderChartsFromCache();
                 return;
@@ -775,18 +827,28 @@ function mapSeriesPoints(rows, field, shiftMs = 0) {
     return points;
 }
 
-function applySingleMetricChart(chart, todayPoints, yesterdayPoints, showCompare) {
+function applySingleMetricChart(chart, todayPoints, yesterdayPoints, showCompare, rangeCfg) {
     if (!chart) return;
 
-    chart.data.datasets[0].data = todayPoints;
-    chart.data.datasets[1].data = showCompare ? yesterdayPoints : [];
+    const shouldSmooth = showCompare && rangeCfg.smoothWindowMs > 0;
+    const plottedToday = shouldSmooth
+        ? computeMovingAverage(todayPoints, rangeCfg.smoothWindowMs)
+        : todayPoints;
+    const plottedYesterday = showCompare
+        ? (shouldSmooth ? computeMovingAverage(yesterdayPoints, rangeCfg.smoothWindowMs) : yesterdayPoints)
+        : [];
+
+    chart.data.datasets[0].label = showCompare ? rangeCfg.currentLabel : 'Hoy';
+    chart.data.datasets[0].data = plottedToday;
+    chart.data.datasets[1].label = rangeCfg.previousLabel;
+    chart.data.datasets[1].data = plottedYesterday;
     chart.data.datasets[1].hidden = !showCompare;
     chart.data.datasets[1]._compareHidden = !showCompare;
     chart.options.plugins.legend.display = showCompare;
     chart.update('none');
 }
 
-function applyWindChart(currentRows, previousRows, shiftMs, range, showCompare) {
+function applyWindChart(currentRows, previousRows, shiftMs, range, showCompare, rangeCfg) {
     if (!chartWind) return;
 
     const theme = window.weatherState?.theme || 'dark';
@@ -802,7 +864,7 @@ function applyWindChart(currentRows, previousRows, shiftMs, range, showCompare) 
         const yesterdayAvg = computeMovingAverage(prevWindShifted, windowMs);
 
         const ds0 = chartWind.data.datasets[0];
-        ds0.label = `${avgLabel} (Hoy)`;
+        ds0.label = `${avgLabel} (${rangeCfg.windCurrentSuffix})`;
         ds0.data = todayAvg;
         ds0.borderColor = colors.windLine;
         ds0.backgroundColor = colors.windFill;
@@ -810,7 +872,7 @@ function applyWindChart(currentRows, previousRows, shiftMs, range, showCompare) 
         ds0.fill = true;
 
         const ds1 = chartWind.data.datasets[1];
-        ds1.label = `${avgLabel} (Ayer)`;
+        ds1.label = `${avgLabel} (${rangeCfg.windPreviousSuffix})`;
         ds1.data = yesterdayAvg;
         ds1.borderColor = colors.windPrevLine;
         ds1.backgroundColor = 'transparent';
@@ -826,7 +888,7 @@ function applyWindChart(currentRows, previousRows, shiftMs, range, showCompare) 
         ds1._compareHidden = false;
 
         const ds2 = chartWind.data.datasets[2];
-        ds2.label = 'Ráfaga (Hoy)';
+        ds2.label = `Ráfaga (${rangeCfg.windCurrentSuffix})`;
         ds2.data = gustData;
         ds2.borderColor = colors.gustSubtleLine;
         ds2.backgroundColor = 'transparent';
@@ -877,38 +939,44 @@ function renderChartsFromCache() {
     if (!Array.isArray(current) && !Array.isArray(previous)) return;
 
     const showCompare = isCompareActiveForRange(range);
-    const shiftMs = (offsetHours || 24) * MS_PER_HOUR;
+    const rangeCfg = getCompareRangeConfig(range);
+    const shiftMs = (offsetHours || rangeCfg.defaultOffsetHours) * MS_PER_HOUR;
 
     applySingleMetricChart(
         chartTemp,
         mapSeriesPoints(current, 'temperature', 0),
         mapSeriesPoints(previous, 'temperature', shiftMs),
         showCompare,
+        rangeCfg,
     );
     applySingleMetricChart(
         chartHumidity,
         mapSeriesPoints(current, 'humidity', 0),
         mapSeriesPoints(previous, 'humidity', shiftMs),
         showCompare,
+        rangeCfg,
     );
     applySingleMetricChart(
         chartPressure,
         mapSeriesPoints(current, 'pressure', 0),
         mapSeriesPoints(previous, 'pressure', shiftMs),
         showCompare,
+        rangeCfg,
     );
-    applyWindChart(current, previous, shiftMs, range, showCompare);
+    applyWindChart(current, previous, shiftMs, range, showCompare, rangeCfg);
     applySingleMetricChart(
         chartUV,
         mapSeriesPoints(current, 'uv_index', 0),
         mapSeriesPoints(previous, 'uv_index', shiftMs),
         showCompare,
+        rangeCfg,
     );
     applySingleMetricChart(
         chartIlluminance,
         mapSeriesPoints(current, 'illuminance', 0),
         mapSeriesPoints(previous, 'illuminance', shiftMs),
         showCompare,
+        rangeCfg,
     );
 }
 

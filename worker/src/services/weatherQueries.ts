@@ -50,6 +50,15 @@ const HISTORY_RANGE_DURATION_MS: Record<HistoryRange, number> = {
   "30d": 30 * MS_PER_DAY,
 };
 
+const COMPARE_OFFSET_HOURS: Record<CompareHistoryRange, number> = {
+  "1h": 24,
+  "6h": 24,
+  "12h": 24,
+  "24h": 24,
+  "7d": 7 * 24,
+  "30d": 30 * 24,
+};
+
 interface RawWeatherRow {
   ts: number;
   temperature: number | null;
@@ -470,8 +479,8 @@ export async function fetchWeatherHistory(
 }
 
 /**
- * Fetch an intraday weather series (`1h`, `6h`, `12h`, or `24h`) together with
- * the matching window from 24 hours earlier in a single `db.batch([...])` round-trip.
+ * Fetch a weather history series (`1h`..`30d`) together with the matching previous period
+ * (`24h` earlier for intraday ranges, `7d` for `7d`, `30d` for `30d`) in one `db.batch([...])`.
  */
 export async function fetchWeatherHistoryCompare(
   db: D1Database,
@@ -483,10 +492,92 @@ export async function fetchWeatherHistoryCompare(
   }
 
   const durationMs = HISTORY_RANGE_DURATION_MS[range];
+  const offsetHours = COMPARE_OFFSET_HOURS[range];
+  const offsetMs = offsetHours * MS_PER_HOUR;
   const currentMs = nowMs ?? Date.now();
   const currentSinceMs = currentMs - durationMs;
-  const previousEndMs = currentMs - MS_PER_DAY;
+  const previousEndMs = currentMs - offsetMs;
   const previousSinceMs = previousEndMs - durationMs;
+
+  if (range === "30d") {
+    const currentSinceBucketMs = getUtcHourBucketMs(currentSinceMs);
+    const previousSinceBucketMs = getUtcHourBucketMs(previousSinceMs);
+    const previousEndBucketMs = getUtcHourBucketMs(previousEndMs);
+
+    const hourlySelect = `
+      SELECT
+        bucket AS ts,
+        CASE WHEN temp_n > 0 THEN temp_sum / temp_n ELSE NULL END AS temperature,
+        CASE WHEN humidity_n > 0 THEN humidity_sum / humidity_n ELSE NULL END AS humidity,
+        CASE WHEN pressure_n > 0 THEN pressure_sum / pressure_n ELSE NULL END AS pressure,
+        CASE WHEN wind_speed_n > 0 THEN wind_speed_sum / wind_speed_n ELSE NULL END AS wind_speed,
+        CASE WHEN wind_dir_n > 0 THEN wind_dir_sum / wind_dir_n ELSE NULL END AS wind_direction,
+        max_wind_gust AS wind_gust,
+        CASE WHEN rain_n > 0 THEN rain_sum ELSE NULL END AS rain,
+        max_uv_index AS uv_index,
+        CASE WHEN illuminance_n > 0 THEN illuminance_sum / illuminance_n ELSE NULL END AS illuminance
+      FROM hourly_weather_stats
+    `;
+
+    const stmtCurrent = db
+      .prepare(`${hourlySelect} WHERE bucket >= ?1 ORDER BY bucket ASC`)
+      .bind(currentSinceBucketMs);
+
+    const stmtPrevious = db
+      .prepare(
+        `${hourlySelect} WHERE bucket >= ?1 AND bucket <= ?2 ORDER BY bucket ASC`,
+      )
+      .bind(previousSinceBucketMs, previousEndBucketMs);
+
+    const [currentRes, previousRes] = await db.batch([stmtCurrent, stmtPrevious]);
+    const currentRows = (currentRes.results ?? []) as RawWeatherRow[];
+    const previousRows = (previousRes.results ?? []) as RawWeatherRow[];
+
+    return {
+      range,
+      offset_hours: offsetHours,
+      current: currentRows.map(mapWeatherRow),
+      previous: previousRows.map(mapWeatherRow),
+    };
+  }
+
+  if (range === "7d") {
+    const bucketedSelect = `
+      SELECT
+        ((ts / 900000) * 900000) AS ts,
+        AVG(temperature) AS temperature,
+        AVG(humidity) AS humidity,
+        AVG(pressure) AS pressure,
+        AVG(wind_speed) AS wind_speed,
+        AVG(wind_direction) AS wind_direction,
+        MAX(wind_gust) AS wind_gust,
+        SUM(rain) AS rain,
+        MAX(uv_index) AS uv_index,
+        AVG(illuminance) AS illuminance
+      FROM weather_data
+    `;
+
+    const stmtCurrent = db
+      .prepare(`${bucketedSelect} WHERE ts >= ?1 GROUP BY 1 ORDER BY 1 ASC`)
+      .bind(currentSinceMs);
+
+    const stmtPrevious = db
+      .prepare(
+        `${bucketedSelect} WHERE ts >= ?1 AND ts <= ?2 GROUP BY 1 ORDER BY 1 ASC`,
+      )
+      .bind(previousSinceMs, previousEndMs);
+
+    const [currentRes, previousRes] = await db.batch([stmtCurrent, stmtPrevious]);
+    const currentRows = (currentRes.results ?? []) as RawWeatherRow[];
+    const previousRows = (previousRes.results ?? []) as RawWeatherRow[];
+
+    return {
+      range,
+      offset_hours: offsetHours,
+      current: currentRows.map(mapWeatherRow),
+      previous: previousRows.map(mapWeatherRow),
+    };
+  }
 
   const stmtCurrent = db
     .prepare(
@@ -520,7 +611,7 @@ export async function fetchWeatherHistoryCompare(
 
   return {
     range,
-    offset_hours: 24,
+    offset_hours: offsetHours,
     current: currentRows.map(mapWeatherRow),
     previous: previousRows.map(mapWeatherRow),
   };
