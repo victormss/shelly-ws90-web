@@ -10,16 +10,22 @@ const CONFIG = {
     // Change this to your actual API URL in production
     API_BASE: window.location.origin,
     REFRESH_INTERVAL: 60_000,  // 60 seconds
+    DAILY_RECORDS_REFRESH_INTERVAL: 300_000, // 5 minutes (aligned with edge cache TTL)
     PARTICLE_COUNT: 30,
 };
 
 // ─── State ───
 const state = {
     currentData: null,
+    dailyTempMin: null,
+    dailyTempMax: null,
+    dailyTempMinAt: null,
+    dailyTempMaxAt: null,
     previousPressure: null,
     selectedRange: '24h',
     theme: localStorage.getItem('theme') || 'dark',
     refreshTimer: null,
+    dailyRecordsTimer: null,
     isOnline: true,
 };
 
@@ -29,6 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initParticles();
     initEventListeners();
     fetchCurrentWeather();
+    fetchDailyTemperatureRange();
     startAutoRefresh();
 });
 
@@ -124,10 +131,37 @@ async function fetchCurrentWeather() {
     }
 }
 
+async function fetchDailyTemperatureRange() {
+    try {
+        const response = await fetch(`${CONFIG.API_BASE}/api/weather/records?period=daily`);
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+        const records = data?.records || {};
+        const minEntry = records.temperature_min;
+        const maxEntry = records.temperature_max;
+
+        state.dailyTempMin = minEntry?.value != null ? Number(minEntry.value) : null;
+        state.dailyTempMax = maxEntry?.value != null ? Number(maxEntry.value) : null;
+        state.dailyTempMinAt = minEntry?.recorded_at || null;
+        state.dailyTempMaxAt = maxEntry?.recorded_at || null;
+
+        updateTemperatureRangeUI();
+    } catch (error) {
+        console.error('Error fetching daily temperature range:', error);
+    }
+}
+
 function stopAutoRefresh() {
     if (state.refreshTimer) {
         clearInterval(state.refreshTimer);
         state.refreshTimer = null;
+    }
+    if (state.dailyRecordsTimer) {
+        clearInterval(state.dailyRecordsTimer);
+        state.dailyRecordsTimer = null;
     }
 }
 
@@ -138,6 +172,10 @@ function startAutoRefresh() {
     state.refreshTimer = setInterval(() => {
         fetchCurrentWeather();
     }, CONFIG.REFRESH_INTERVAL);
+
+    state.dailyRecordsTimer = setInterval(() => {
+        fetchDailyTemperatureRange();
+    }, CONFIG.DAILY_RECORDS_REFRESH_INTERVAL);
 }
 
 function handleVisibilityChange() {
@@ -147,6 +185,7 @@ function handleVisibilityChange() {
     }
 
     fetchCurrentWeather();
+    fetchDailyTemperatureRange();
     if (typeof fetchAndUpdateCharts === 'function') {
         fetchAndUpdateCharts(state.selectedRange);
     }
@@ -179,8 +218,62 @@ function updateValueWithFlash(elementId, value, decimals = 1) {
     }
 }
 
+function formatRecordHour(isoString) {
+    if (!isoString) return '';
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+}
+
+function updateTemperatureRangeUI() {
+    const container = document.getElementById('tempRange');
+    if (!container) return;
+
+    const minEl = container.querySelector('.detail-min');
+    const maxEl = container.querySelector('.detail-max');
+
+    if (minEl) {
+        minEl.textContent = state.dailyTempMin != null
+            ? `Min: ${state.dailyTempMin.toFixed(1)}°C`
+            : 'Min: --°C';
+        const minTime = formatRecordHour(state.dailyTempMinAt);
+        if (minTime) {
+            minEl.title = `Mínima de hoy a las ${minTime}`;
+        }
+    }
+
+    if (maxEl) {
+        maxEl.textContent = state.dailyTempMax != null
+            ? `Max: ${state.dailyTempMax.toFixed(1)}°C`
+            : 'Max: --°C';
+        const maxTime = formatRecordHour(state.dailyTempMaxAt);
+        if (maxTime) {
+            maxEl.title = `Máxima de hoy a las ${maxTime}`;
+        }
+    }
+}
+
 function updateTemperature(data) {
     updateValueWithFlash('currentTemp', data.temperature);
+
+    // Keep today's min/max immediately up-to-date if the latest reading beats them
+    if (data.temperature != null) {
+        const temp = Number(data.temperature);
+        let rangeChanged = false;
+        if (state.dailyTempMin != null && temp < state.dailyTempMin) {
+            state.dailyTempMin = temp;
+            state.dailyTempMinAt = data.time || null;
+            rangeChanged = true;
+        }
+        if (state.dailyTempMax != null && temp > state.dailyTempMax) {
+            state.dailyTempMax = temp;
+            state.dailyTempMaxAt = data.time || null;
+            rangeChanged = true;
+        }
+        if (rangeChanged) {
+            updateTemperatureRangeUI();
+        }
+    }
 
     // Color temperature card based on temp range
     const card = document.getElementById('card-temp');
