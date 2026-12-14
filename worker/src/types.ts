@@ -12,6 +12,10 @@ export const PERIOD_TYPES = [
 
 export type PeriodType = (typeof PERIOD_TYPES)[number];
 
+export const COMPARE_HISTORY_RANGES = ["1h", "6h", "12h", "24h"] as const;
+
+export type CompareHistoryRange = (typeof COMPARE_HISTORY_RANGES)[number];
+
 /**
  * Validated weather reading payload sent by Home Assistant (`POST /api/weather/ingest`).
  */
@@ -100,6 +104,16 @@ export interface WeatherRecordsSummaryPayload {
 export interface TodaySummaryPayload {
   current: WeatherResponsePayload | null;
   daily: WeatherPeriodRecordsPayload;
+}
+
+/**
+ * Intraday historical weather series paired with the previous day's series (`offset_hours = 24`).
+ */
+export interface WeatherHistoryComparePayload {
+  range: CompareHistoryRange;
+  offset_hours: number;
+  current: WeatherResponsePayload[];
+  previous: WeatherResponsePayload[];
 }
 
 /**

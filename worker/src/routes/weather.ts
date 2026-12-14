@@ -7,9 +7,11 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import {
   ErrorDetailResponseSchema,
+  HistoryCompareQuerySchema,
   HistoryQuerySchema,
   RecordsQuerySchema,
   StatsQuerySchema,
+  WeatherHistoryCompareResponseSchema,
   WeatherPeriodRecordsResponseSchema,
   WeatherRecordsSummaryResponseSchema,
   WeatherResponseSchema,
@@ -20,6 +22,7 @@ import {
   fetchPeriodRecords,
   fetchRecordsSummary,
   fetchWeatherHistory,
+  fetchWeatherHistoryCompare,
   fetchWeatherStats,
 } from "../services/weatherQueries";
 import type { Env } from "../types";
@@ -76,6 +79,36 @@ const historyWeatherRoute = createRoute({
       content: {
         "application/json": {
           schema: z.array(WeatherResponseSchema),
+        },
+      },
+    },
+    422: {
+      description: "Validation error.",
+      content: {
+        "application/json": {
+          schema: ErrorDetailResponseSchema,
+        },
+      },
+    },
+  },
+});
+
+const historyCompareWeatherRoute = createRoute({
+  method: "get",
+  path: "/api/weather/history/compare",
+  tags: ["weather"],
+  summary: "Get historical weather data compared with the previous day",
+  description:
+    "Returns the intraday weather series paired with the matching time window from 24 hours earlier.",
+  request: {
+    query: HistoryCompareQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Current and previous-day historical weather data series.",
+      content: {
+        "application/json": {
+          schema: WeatherHistoryCompareResponseSchema,
         },
       },
     },
@@ -201,6 +234,32 @@ export function registerWeatherRoutes(
         async () => {
           const rows = await fetchWeatherHistory(c.env.DB, range, nowFn());
           return c.json(rows, 200);
+        },
+      );
+      return response as unknown as ReturnType<typeof c.json<never, 200>>;
+    },
+    (result, c) => {
+      if (!result.success) {
+        return c.json({ detail: result.error.issues }, 422);
+      }
+    },
+  );
+
+  app.openapi(
+    historyCompareWeatherRoute,
+    async (c) => {
+      const { range } = c.req.valid("query");
+      const response = await withEdgeCache(
+        c.req.raw,
+        getSafeExecutionCtx(c),
+        HISTORICAL_CACHE_TTL_SECONDS,
+        async () => {
+          const payload = await fetchWeatherHistoryCompare(
+            c.env.DB,
+            range,
+            nowFn(),
+          );
+          return c.json(payload, 200);
         },
       );
       return response as unknown as ReturnType<typeof c.json<never, 200>>;

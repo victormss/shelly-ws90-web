@@ -723,7 +723,66 @@ body {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
     margin-bottom: 20px;
+}
+
+.charts-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.compare-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    transition: all var(--transition-fast);
+    white-space: nowrap;
+}
+
+.compare-toggle:hover:not(:disabled) {
+    color: var(--text-primary);
+    border-color: var(--border-glow);
+    background: var(--bg-card-hover);
+}
+
+.compare-toggle.active {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.55);
+    color: var(--accent-blue);
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.12);
+}
+
+.compare-toggle:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+.compare-toggle-dash {
+    width: 16px;
+    height: 0;
+    border-top: 2px dashed currentColor;
+    opacity: 0.9;
+}
+
+[data-theme="light"] .compare-toggle.active {
+    background: rgba(14, 165, 233, 0.12);
+    border-color: rgba(14, 165, 233, 0.5);
+    color: #0284c7;
 }
 
 .section-title {
@@ -1516,8 +1575,14 @@ body {
     }
 
     .records-controls,
-    .period-navigator {
+    .period-navigator,
+    .charts-controls {
         width: 100%;
+    }
+
+    .compare-toggle {
+        width: 100%;
+        justify-content: center;
     }
 
     .period-select {

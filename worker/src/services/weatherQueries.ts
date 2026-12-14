@@ -8,9 +8,12 @@ import type {
   StatsPeriod,
 } from "../schemas";
 import {
+  COMPARE_HISTORY_RANGES,
   PERIOD_TYPES,
+  type CompareHistoryRange,
   type PeriodType,
   type TodaySummaryPayload,
+  type WeatherHistoryComparePayload,
   type WeatherPeriodRecordsPayload,
   type WeatherRecordsSummaryPayload,
   type WeatherResponsePayload,
@@ -464,6 +467,63 @@ export async function fetchWeatherHistory(
     .all<RawWeatherRow>();
 
   return (res.results ?? []).map(mapWeatherRow);
+}
+
+/**
+ * Fetch an intraday weather series (`1h`, `6h`, `12h`, or `24h`) together with
+ * the matching window from 24 hours earlier in a single `db.batch([...])` round-trip.
+ */
+export async function fetchWeatherHistoryCompare(
+  db: D1Database,
+  range: CompareHistoryRange,
+  nowMs?: number,
+): Promise<WeatherHistoryComparePayload> {
+  if (!(COMPARE_HISTORY_RANGES as readonly string[]).includes(range)) {
+    throw new Error(`Unsupported compare history range: ${JSON.stringify(range)}`);
+  }
+
+  const durationMs = HISTORY_RANGE_DURATION_MS[range];
+  const currentMs = nowMs ?? Date.now();
+  const currentSinceMs = currentMs - durationMs;
+  const previousEndMs = currentMs - MS_PER_DAY;
+  const previousSinceMs = previousEndMs - durationMs;
+
+  const stmtCurrent = db
+    .prepare(
+      `
+      SELECT ts, temperature, humidity, pressure,
+             wind_speed, wind_direction, wind_gust,
+             rain, uv_index, illuminance
+      FROM weather_data
+      WHERE ts >= ?1
+      ORDER BY ts ASC
+    `,
+    )
+    .bind(currentSinceMs);
+
+  const stmtPrevious = db
+    .prepare(
+      `
+      SELECT ts, temperature, humidity, pressure,
+             wind_speed, wind_direction, wind_gust,
+             rain, uv_index, illuminance
+      FROM weather_data
+      WHERE ts >= ?1 AND ts <= ?2
+      ORDER BY ts ASC
+    `,
+    )
+    .bind(previousSinceMs, previousEndMs);
+
+  const [currentRes, previousRes] = await db.batch([stmtCurrent, stmtPrevious]);
+  const currentRows = (currentRes.results ?? []) as RawWeatherRow[];
+  const previousRows = (previousRes.results ?? []) as RawWeatherRow[];
+
+  return {
+    range,
+    offset_hours: 24,
+    current: currentRows.map(mapWeatherRow),
+    previous: previousRows.map(mapWeatherRow),
+  };
 }
 
 /**

@@ -3,7 +3,7 @@
  */
 
 import { z } from "@hono/zod-openapi";
-import { PERIOD_TYPES } from "./types";
+import { COMPARE_HISTORY_RANGES, PERIOD_TYPES } from "./types";
 
 /**
  * Helper building an optional/nullable finite float field with physical bounds.
@@ -228,6 +228,18 @@ export const TelegramInfoResponseSchema = z
     description: "Public Telegram bot availability and link metadata.",
   });
 
+export const WeatherHistoryCompareResponseSchema = z
+  .object({
+    range: z.enum(COMPARE_HISTORY_RANGES),
+    offset_hours: z.number().int(),
+    current: z.array(WeatherResponseSchema),
+    previous: z.array(WeatherResponseSchema),
+  })
+  .openapi("WeatherHistoryCompareResponse", {
+    description:
+      "Intraday weather series paired with the previous day's series shifted by 24 hours.",
+  });
+
 // ─── Query & error schemas ───
 
 export const HISTORY_RANGES = ["1h", "6h", "12h", "24h", "7d", "30d"] as const;
@@ -247,6 +259,21 @@ export const HistoryQuerySchema = z.object({
         in: "query",
       },
       description: "Time range to query",
+      example: "24h",
+    }),
+});
+
+export const HistoryCompareQuerySchema = z.object({
+  range: z
+    .enum(COMPARE_HISTORY_RANGES)
+    .optional()
+    .default("24h")
+    .openapi({
+      param: {
+        name: "range",
+        in: "query",
+      },
+      description: "Intraday time range to compare against the previous day",
       example: "24h",
     }),
 });
@@ -339,3 +366,6 @@ export type WeatherRecordsSummaryResponse = z.infer<
   typeof WeatherRecordsSummaryResponseSchema
 >;
 export type TelegramInfoResponse = z.infer<typeof TelegramInfoResponseSchema>;
+export type WeatherHistoryCompareResponse = z.infer<
+  typeof WeatherHistoryCompareResponseSchema
+>;

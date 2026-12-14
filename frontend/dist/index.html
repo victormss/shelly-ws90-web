@@ -18,7 +18,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
 
     <!-- Styles -->
-    <link rel="stylesheet" href="css/style.css?v=3">
+    <link rel="stylesheet" href="css/style.css?v=4">
 
     <!-- PWA -->
     <link rel="manifest" href="manifest.json">
@@ -227,12 +227,24 @@
         <section class="charts-section" aria-label="Gráficos históricos">
             <div class="charts-header">
                 <h2 class="section-title">📊 Histórico</h2>
-                <div class="time-range-selector" id="timeRangeSelector">
-                    <button class="range-btn" data-range="1h">1H</button>
-                    <button class="range-btn" data-range="6h">6H</button>
-                    <button class="range-btn active" data-range="24h">24H</button>
-                    <button class="range-btn" data-range="7d">7D</button>
-                    <button class="range-btn" data-range="30d">30D</button>
+                <div class="charts-controls">
+                    <button
+                        type="button"
+                        class="compare-toggle active"
+                        id="compareYesterdayToggle"
+                        aria-pressed="true"
+                        title="Comparar cada gráfica con los datos de ayer"
+                    >
+                        <span class="compare-toggle-dash" aria-hidden="true"></span>
+                        <span>Comparar ayer</span>
+                    </button>
+                    <div class="time-range-selector" id="timeRangeSelector">
+                        <button class="range-btn" data-range="1h">1H</button>
+                        <button class="range-btn" data-range="6h">6H</button>
+                        <button class="range-btn active" data-range="24h">24H</button>
+                        <button class="range-btn" data-range="7d">7D</button>
+                        <button class="range-btn" data-range="30d">30D</button>
+                    </div>
                 </div>
             </div>
 
@@ -287,6 +299,6 @@
 
     <!-- Scripts -->
     <script src="js/app.js?v=2"></script>
-    <script src="js/charts.js?v=3"></script>
+    <script src="js/charts.js?v=4"></script>
 </body>
 </html>
