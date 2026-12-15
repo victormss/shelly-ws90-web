@@ -8,8 +8,13 @@
   "compatibility_date": "2026-12-08",
   "compatibility_flags": ["nodejs_compat"],
 
-  // Custom Domain gestionado automáticamente por Cloudflare en la zona victorsantos.com.es
+  // Custom Domains gestionados automáticamente por Cloudflare
+  // (`meteocf.victorsantos.com.es` se mantiene temporalmente durante la transición de Home Assistant)
   "routes": [
+    {
+      "pattern": "meteo.victorsantos.es",
+      "custom_domain": true
+    },
     {
       "pattern": "meteocf.victorsantos.com.es",
       "custom_domain": true
@@ -93,8 +98,13 @@
   // Entorno espejo de staging (`wrangler --env staging`)
   "env": {
     "staging": {
-      // Evita heredar el Custom Domain principal en despliegues de staging
-      "routes": [],
+      // Custom Domain dedicado de staging en la zona victorsantos.es
+      "routes": [
+        {
+          "pattern": "meteo-stg.victorsantos.es",
+          "custom_domain": true
+        }
+      ],
       // Telemetría explícita para el entorno de staging
       "observability": {
         "enabled": true,

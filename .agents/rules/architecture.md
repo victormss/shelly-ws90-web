@@ -34,6 +34,8 @@ WS90 → Zigbee2MQTT → Home Assistant (rest_command cada 5 min)
 |---|---|---|---|---|---|---|
 | Producción | `MeteoProd` | `/home/ubuntu` | `meteo.victorsantos.com.es` | `main` | `docker-compose.yml` | `:latest`, `:sha-<sha7>` |
 | Staging | `MeteoTest` | `/opt/weather-station` | `meteotest.victorsantos.com.es` | `develop` | `docker-compose.staging.yml` | `:staging`, `:staging-<sha7>` |
+| Cloudflare Prod | Cloudflare Workers (`weather-station`) | `worker/` (`--env=""`) | `meteo.victorsantos.es` (+ `meteocf.victorsantos.com.es` temporal) | `main` | N/A (`wrangler.jsonc`, D1 `weather-db`) | N/A |
+| Cloudflare Staging | Cloudflare Workers (`weather-station-staging`) | `worker/` (`--env staging`) | `meteo-stg.victorsantos.es` | `develop` | N/A (`wrangler.jsonc`, D1 `weather-db-staging`) | N/A |
 | Local | localhost | raíz del repo | `localhost:8080` (API directa en `:8000`) | cualquiera | `docker-compose.local.yml` | build local |
 
 - MeteoProd y MeteoTest son **máquinas separadas** (Oracle Cloud, 1 GB RAM cada una). No comparten puertos ni volúmenes.
