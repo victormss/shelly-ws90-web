@@ -766,6 +766,7 @@ async function fetchAndUpdateCharts(range) {
         if (canFetchCompare) {
             const compareResponse = await fetch(
                 `${baseUrl}/api/weather/history/compare?range=${encodeURIComponent(range)}`,
+                { cache: 'no-store' },
             );
 
             if (fetchToken !== activeFetchToken) return;
@@ -796,6 +797,7 @@ async function fetchAndUpdateCharts(range) {
 
         const response = await fetch(
             `${baseUrl}/api/weather/history?range=${encodeURIComponent(range)}`,
+            { cache: 'no-store' },
         );
 
         if (fetchToken !== activeFetchToken) return;

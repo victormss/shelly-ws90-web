@@ -153,6 +153,9 @@ export function registerIngestRoutes(
 
       await purgeEdgeCachePaths(new URL(c.req.url).origin, [
         "/api/weather/current",
+        "/api/weather/records?period=daily",
+        "/api/weather/history?range=24h",
+        "/api/weather/history/compare?range=24h",
       ]);
 
       if (isTelegramEnabled(c.env) && options?.onAlertHook) {

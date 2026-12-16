@@ -250,13 +250,14 @@ describe("securityHeadersMiddleware & edge cache helpers", () => {
       calls += 1;
       return Response.json({ calls });
     });
-    expect(first.headers.get("Cache-Control")).toBe("public, max-age=60");
+    expect(first.headers.get("Cache-Control")).toBe("no-store, max-age=0");
     expect(await first.json()).toEqual({ calls: 1 });
 
     const second = await withEdgeCache(req, undefined, 60, async () => {
       calls += 1;
       return Response.json({ calls });
     });
+    expect(second.headers.get("Cache-Control")).toBe("no-store, max-age=0");
     expect(await second.json()).toEqual({ calls: 1 });
 
     await purgeEdgeCachePaths("https://meteo.example.com", [

@@ -111,7 +111,9 @@ function initEventListeners() {
 // ─── Data Fetching ───
 async function fetchCurrentWeather() {
     try {
-        const response = await fetch(`${CONFIG.API_BASE}/api/weather/current`);
+        const response = await fetch(`${CONFIG.API_BASE}/api/weather/current`, {
+            cache: 'no-store',
+        });
 
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}`);
@@ -133,7 +135,9 @@ async function fetchCurrentWeather() {
 
 async function fetchDailyTemperatureRange() {
     try {
-        const response = await fetch(`${CONFIG.API_BASE}/api/weather/records?period=daily`);
+        const response = await fetch(`${CONFIG.API_BASE}/api/weather/records?period=daily`, {
+            cache: 'no-store',
+        });
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}`);
         }
@@ -349,7 +353,7 @@ function updateWind(data) {
 
 function getCardinalDirection(deg) {
     const directions = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
-                        'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
+        'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
     const idx = Math.round(deg / 22.5) % 16;
     return directions[idx];
 }
